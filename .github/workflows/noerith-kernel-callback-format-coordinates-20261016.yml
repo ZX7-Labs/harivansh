@@ -31,22 +31,27 @@ jobs:
           cd "$ROOT"
           rustup toolchain install 1.98.1 --profile minimal --component rustfmt --no-self-update >"$RUNNER_TEMP/rustup.log" 2>&1
           export RUSTUP_TOOLCHAIN=1.98.1
-          if cargo fmt --all -- --check >"$LOG" 2>&1; then
-            echo KERNEL_RUSTFMT_EXACT=PASS
-          else
-            echo KERNEL_RUSTFMT_EXACT=FAIL
-            python3 - "$LOG" <<'PY'
-          import re,sys,pathlib
-          log=pathlib.Path(sys.argv[1]).read_text(errors='replace')
-          m=re.findall(r'^Diff in [^\n]+?/(crates/noerith-[a-z-]+)/([^ :\n]+):([0-9]+):?',log,re.M)
-          # No source lines, file contents, or raw diffs leave ephemeral runner.
-          print('KERNEL_RUSTFMT_HUNK_COUNT='+str(len(m)))
-          for package,name,line in m[:80]:
-              print('KERNEL_RUSTFMT_HUNK='+package+'/'+name+':'+line)
+          cargo fmt --all >"$LOG" 2>&1
+          python3 - <<'PY'
+          import json,pathlib,re,subprocess
+          # Only formatter whitespace/comma gap coordinates; never source text.
+          names=subprocess.check_output(['git','diff','--name-only','-z']).decode().split('\0')
+          allowed=['crates/noerith-effects/src/effect_runtime.rs','crates/noerith-effects/tests/s03_foundation.rs']
+          for name in names:
+              if not name: continue
+              if name not in allowed: raise SystemExit('FORMAT_UNEXPECTED_FILE')
+              old=subprocess.check_output(['git','show','HEAD:'+name]).decode()
+              new=pathlib.Path(name).read_bytes().decode()
+              pattern=r'[^ \t\r\n,]'
+              if re.findall(pattern,old)!=re.findall(pattern,new):
+                  raise SystemExit('FORMAT_NONSHAPE_CHANGE')
+              a=re.split(pattern,old); b=re.split(pattern,new)
+              edits=[[i,y] for i,(x,y) in enumerate(zip(a,b)) if x!=y]
+              if any(re.search(pattern,gap) for _,gap in edits):
+                  raise SystemExit('FORMAT_NONSHAPE_GAP')
+              print('FORMAT_SHAPE='+json.dumps({'file':allowed.index(name),'edits':edits},separators=(',',':')))
           PY
-          fi
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
-          git diff --quiet --exit-code
       - name: Clean private checkout
         if: always()
         run: rm -rf "$RUNNER_TEMP/noerith-private-source" "$RUNNER_TEMP/private-rustfmt.log"
