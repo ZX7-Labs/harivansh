@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
-      TARGET_SHA: 5f2005e0e811c731ed8bf547b355c36b612cc548
+      TARGET_SHA: ac8fba3589bd2d6a22f47fb8c32e67099f4fc8b5
     steps:
       - uses: actions/checkout@v4
         with:
@@ -47,3 +47,6 @@ jobs:
           fi
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
           git diff --quiet --exit-code
+      - name: Clean private checkout
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/noerith-private-source" "$RUNNER_TEMP/private-rustfmt.log"
