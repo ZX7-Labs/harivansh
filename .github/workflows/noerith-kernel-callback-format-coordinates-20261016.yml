@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
-      TARGET_SHA: 613340d183c542cd6bad20e3cdf435db90764b2f
+      TARGET_SHA: 7f69123159c16342de882f27acc5c8706e59324b
     steps:
       - uses: actions/checkout@v4
         with:
@@ -31,27 +31,40 @@ jobs:
           cd "$ROOT"
           rustup toolchain install 1.98.1 --profile minimal --component rustfmt --no-self-update >"$RUNNER_TEMP/rustup.log" 2>&1
           export RUSTUP_TOOLCHAIN=1.98.1
-          cargo fmt --all >"$LOG" 2>&1
-          python3 - <<'PY'
-          import json,pathlib,re,subprocess
-          # Only formatter whitespace/comma gap coordinates; never source text.
-          names=subprocess.check_output(['git','diff','--name-only','-z']).decode().split('\0')
-          allowed=['crates/noerith-effects/src/effect_runtime.rs','crates/noerith-effects/tests/s03_foundation.rs']
-          for name in names:
-              if not name: continue
-              if name not in allowed: raise SystemExit('FORMAT_UNEXPECTED_FILE')
-              old=subprocess.check_output(['git','show','HEAD:'+name]).decode()
-              new=pathlib.Path(name).read_bytes().decode()
-              pattern=r'[^ \t\r\n,]'
-              if re.findall(pattern,old)!=re.findall(pattern,new):
-                  raise SystemExit('FORMAT_NONSHAPE_CHANGE')
-              a=re.split(pattern,old); b=re.split(pattern,new)
-              edits=[[i,y] for i,(x,y) in enumerate(zip(a,b)) if x!=y]
-              if any(re.search(pattern,gap) for _,gap in edits):
-                  raise SystemExit('FORMAT_NONSHAPE_GAP')
-              print('FORMAT_SHAPE='+json.dumps({'file':allowed.index(name),'edits':edits},separators=(',',':')))
+          set +e
+          cargo test --locked -p noerith-effects --test s03_foundation >"$LOG" 2>&1
+          status=$?
+          set -e
+          python3 - "$LOG" <<'PY'
+          import re,sys,pathlib
+          log=pathlib.Path(sys.argv[1]).read_text(errors='replace')
+          text=pathlib.Path('crates/noerith-effects/tests/s03_foundation.rs').read_text()
+          names=re.findall(r'#\[test\]\s*fn\s+(\w+)\s*\(',text)
+          for name in re.findall(r'^test (\w+) \.\.\. FAILED$',log,re.M):
+              if name not in names: raise SystemExit('DIAG_UNEXPECTED_TEST')
+              section=log.split('---- '+name+' stdout ----',1)[-1].split('\n---- ',1)[0].split('\nfailures:',1)[0]
+              cat='OTHER'
+              for label in ('ExecutionUnhealthy','InvalidTransition','StaleFence','MissingEvidence','RetryNotAllowed','RetryBudgetExhausted','IdempotencyExpired','UnqualifiedAdapter','NotFound','Sqlite','Json'):
+                  if label in section: cat=label; break
+              line=re.search(r'crates/noerith-effects/tests/s03_foundation.rs:(\d+):\d+',section)
+              print('CERTIFICATE_FAILURE_INDEX='+str(names.index(name))+':'+cat+':'+(line.group(1) if line else '0'))
+          print('CERTIFICATE_FAILED_COUNT='+str(len(re.findall(r'^test \w+ \.\.\. FAILED$',log,re.M))))
+          if not re.search(r'^test result:',log,re.M): print('CERTIFICATE_NO_TEST_RESULT')
           PY
+          if cargo fmt --all -- --check >"$LOG" 2>&1; then
+            echo FORMAT_EXACT=PASS
+          else
+            python3 - "$LOG" <<'PY'
+          import re,sys,pathlib
+          log=pathlib.Path(sys.argv[1]).read_text(errors='replace')
+          m=re.findall(r'^Diff in [^\n]+?/(crates/noerith-[a-z-]+)/([^ :\n]+):([0-9]+):?',log,re.M)
+          print('FORMAT_HUNK_COUNT='+str(len(m)))
+          for package,name,line in m[:80]:
+              print('FORMAT_HUNK='+package+'/'+name+':'+line)
+          PY
+          fi
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          git diff --quiet --exit-code
       - name: Clean private checkout
         if: always()
         run: rm -rf "$RUNNER_TEMP/noerith-private-source" "$RUNNER_TEMP/private-rustfmt.log"
