@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: fb133980432114621c1812ebce10d89987b05a67
+      TARGET_SHA: ac8fba3589bd2d6a22f47fb8c32e67099f4fc8b5
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -42,17 +42,37 @@ jobs:
           cargo --version >>"$LOGDIR/environment.txt"
           git rev-parse HEAD >>"$LOGDIR/environment.txt"
           status=0
-          if cargo test --locked -p noerith-cognition --test executive s04_router_ >"$LOGDIR/focused-routing-red.log" 2>&1; then
-            echo FOCUSED_ROUTING_RED=UNEXPECTED_PASS
-            status=1
-          elif grep -Eq '^test s04_router_must_not_fabricate_rejections_or_contradict_selected_candidate .* FAILED$' "$LOGDIR/focused-routing-red.log" && grep -Eq '^test s04_router_receipt_identity_is_required_for_auditable_qualification .* FAILED$' "$LOGDIR/focused-routing-red.log" && grep -Eq '^test s04_router_may_record_evidenced_nonselected_qualified_candidate .* ok$' "$LOGDIR/focused-routing-red.log" && grep -Fq 'test result: FAILED.' "$LOGDIR/focused-routing-red.log"; then
-            echo FOCUSED_ROUTING_RED=OBSERVED_TWO_FAILURES_AND_POSITIVE_CONTROL
-          else
-            echo FOCUSED_ROUTING_RED=WRONG_FAILURE_CLASS
-            status=1
-          fi
-          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          check() {
+            local label="$1"
+            shift
+            if "$@" >"$LOGDIR/$label.log" 2>&1; then
+              echo "EXACT_$label=PASS"
+              printf '%s PASS\n' "$label" >>"$LOGDIR/results.txt"
+            else
+              echo "EXACT_$label=FAIL"
+              printf '%s FAIL\n' "$label" >>"$LOGDIR/results.txt"
+              status=1
+            fi
+          }
+          check focused-effect-bridge cargo test --locked -p noerith-effects --test s03_s04_observed_work_bridge
+          check focused-routing cargo test --locked -p noerith-cognition --test executive
+          check generation-reference python3 tools/research/q03_generation_activation_reference.py
+          check isolated-oci python3 tools/verify_isolated_std_crate.py crates/noerith-sandbox-oci
+          check offline-oci python3 tools/verify_linux_oci_sandbox.py --self-test-only
+          check workspace-format cargo fmt --all -- --check
+          check workspace-clippy cargo clippy --locked --workspace --all-targets -- -D warnings
+          check workspace-tests cargo test --locked --workspace --no-fail-fast
+          check import-mutation cargo test --locked -p noerith-storage --test q03_import_mutation -- --nocapture
+          check database-keys cargo test --locked -p noerith-storage --test q03_database_key_separation -- --nocapture
           git diff --exit-code --quiet
+          # Export formatter changes only as authenticated ciphertext.
+          cargo fmt --all >"$LOGDIR/format-generation.log" 2>&1
+          cargo fmt --manifest-path tools/q06-fixed-corpus-analyzer/Cargo.toml >>"$LOGDIR/format-generation.log" 2>&1
+          git diff --binary HEAD -- >"$LOGDIR/rustfmt.patch"
+          git restore --source=HEAD --worktree .
+          git diff --exit-code --quiet
+          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          printf '%s\n' "$status" >"$LOGDIR/exit-status.txt"
           test "$status" -eq 0
       - name: Encrypt diagnostics without releasing private logs
         if: always()
