@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: 57d4ba2dde06f7a9757992f83cbc1c78150b9136
+      TARGET_SHA: b69f59d21bc744ea10331f23c92560882256f1a4
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -42,37 +42,17 @@ jobs:
           cargo --version >>"$LOGDIR/environment.txt"
           git rev-parse HEAD >>"$LOGDIR/environment.txt"
           status=0
-          check() {
-            local label="$1"
-            shift
-            if "$@" >"$LOGDIR/$label.log" 2>&1; then
-              echo "EXACT_$label=PASS"
-              printf '%s PASS\n' "$label" >>"$LOGDIR/results.txt"
-            else
-              echo "EXACT_$label=FAIL"
-              printf '%s FAIL\n' "$label" >>"$LOGDIR/results.txt"
-              status=1
-            fi
-          }
-          check focused-effect-bridge cargo test --locked -p noerith-effects --test s03_s04_observed_work_bridge
-          check focused-routing cargo test --locked -p noerith-cognition --test executive
-          check generation-reference python3 tools/research/q03_generation_activation_reference.py
-          check isolated-oci python3 tools/verify_isolated_std_crate.py crates/noerith-sandbox-oci
-          check offline-oci python3 tools/verify_linux_oci_sandbox.py --self-test-only
-          check workspace-format cargo fmt --all -- --check
-          check workspace-clippy cargo clippy --locked --workspace --all-targets -- -D warnings
-          check workspace-tests cargo test --locked --workspace --no-fail-fast
-          check import-mutation cargo test --locked -p noerith-storage --test q03_import_mutation -- --nocapture
-          check database-keys cargo test --locked -p noerith-storage --test q03_database_key_separation -- --nocapture
-          git diff --exit-code --quiet
-          # Export formatter changes only as authenticated ciphertext.
-          cargo fmt --all >"$LOGDIR/format-generation.log" 2>&1
-          cargo fmt --manifest-path tools/q06-fixed-corpus-analyzer/Cargo.toml >>"$LOGDIR/format-generation.log" 2>&1
-          git diff --binary HEAD -- >"$LOGDIR/rustfmt.patch"
-          git restore --source=HEAD --worktree .
-          git diff --exit-code --quiet
+          if cargo test --locked -p noerith-effects --test s03_foundation s03_resolution_certificate >"$LOGDIR/certificate-red.log" 2>&1; then
+            echo CERTIFICATE_API_RED=UNEXPECTED_PASS
+            status=1
+          elif grep -Fq 'no method named `resolution_certificate`' "$LOGDIR/certificate-red.log" && grep -Fq 'EffectResolutionKind' "$LOGDIR/certificate-red.log"; then
+            echo CERTIFICATE_API_RED=OBSERVED_MISSING_EXISTING_DRAFT_API
+          else
+            echo CERTIFICATE_API_RED=WRONG_FAILURE_CLASS
+            status=1
+          fi
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
-          printf '%s\n' "$status" >"$LOGDIR/exit-status.txt"
+          git diff --quiet --exit-code
           test "$status" -eq 0
       - name: Encrypt diagnostics without releasing private logs
         if: always()
