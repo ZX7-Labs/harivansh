@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: bc66394b2574eefadd6843a8ccfb6cdbd3de9802
+      TARGET_SHA: b950dcc65283e7988980a24e59b01c14681be0f2
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -41,41 +41,17 @@ jobs:
           rustc --version >>"$LOGDIR/environment.txt"
           cargo --version >>"$LOGDIR/environment.txt"
           git rev-parse HEAD >>"$LOGDIR/environment.txt"
-          status=0
-          check() {
-            local label="$1"
-            shift
-            if "$@" >"$LOGDIR/$label.log" 2>&1; then
-              echo "EXACT_$label=PASS"
-              printf '%s PASS\n' "$label" >>"$LOGDIR/results.txt"
-            else
-              echo "EXACT_$label=FAIL"
-              printf '%s FAIL\n' "$label" >>"$LOGDIR/results.txt"
-              status=1
-            fi
-          }
-          check focused-effect-bridge cargo test --locked -p noerith-effects --test s03_s04_observed_work_bridge
-          check resolution-certificate cargo test --locked -p noerith-effects --test s03_foundation
-          check maintenance-admission cargo test --locked -p noerith-storage --test q03_maintenance_admission
-          check focused-routing cargo test --locked -p noerith-cognition --test executive
-          check generation-reference python3 tools/research/q03_generation_activation_reference.py
-          check isolated-oci python3 tools/verify_isolated_std_crate.py crates/noerith-sandbox-oci
-          check offline-oci python3 tools/verify_linux_oci_sandbox.py --self-test-only
-          check workspace-format cargo fmt --all -- --check
-          check workspace-clippy cargo clippy --locked --workspace --all-targets -- -D warnings
-          check workspace-tests cargo test --locked --workspace --no-fail-fast
-          check import-mutation cargo test --locked -p noerith-storage --test q03_import_mutation -- --nocapture
-          check database-keys cargo test --locked -p noerith-storage --test q03_database_key_separation -- --nocapture
-          git diff --exit-code --quiet
-          # Export formatter changes only as authenticated ciphertext.
-          cargo fmt --all >"$LOGDIR/format-generation.log" 2>&1
-          cargo fmt --manifest-path tools/q06-fixed-corpus-analyzer/Cargo.toml >>"$LOGDIR/format-generation.log" 2>&1
-          git diff --binary HEAD -- >"$LOGDIR/rustfmt.patch"
-          git restore --source=HEAD --worktree .
-          git diff --exit-code --quiet
+          if cargo test --locked -p noerith-effects --test s03_foundation recorded_success_requires_complete_typed_attempt_history >"$LOGDIR/projection-red.log" 2>&1; then
+            echo PROJECTION_RED=UNEXPECTED_PASS
+            exit 1
+          elif grep -Fq 'test recorded_success_requires_complete_typed_attempt_history ... FAILED' "$LOGDIR/projection-red.log" && grep -Fq 'test result: FAILED.' "$LOGDIR/projection-red.log"; then
+            echo PROJECTION_RED=OBSERVED_ASSERTION_FAILURE
+          else
+            echo PROJECTION_RED=WRONG_FAILURE_CLASS
+            exit 1
+          fi
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
-          printf '%s\n' "$status" >"$LOGDIR/exit-status.txt"
-          test "$status" -eq 0
+          git diff --quiet --exit-code
       - name: Encrypt diagnostics without releasing private logs
         if: always()
         shell: bash
