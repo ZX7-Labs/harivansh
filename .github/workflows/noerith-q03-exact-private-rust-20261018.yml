@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: f13f80dd036122d5654d6640fd28b43d0f312b3c
+      TARGET_SHA: 1a967b21193666d6ab2573e6cfa8bd4a4525df66
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -41,6 +41,18 @@ jobs:
           rustc --version >>"$LOGDIR/environment.txt"
           cargo --version >>"$LOGDIR/environment.txt"
           git rev-parse HEAD >>"$LOGDIR/environment.txt"
+          if cargo fmt --all -- --check >"$LOGDIR/format.log" 2>&1; then
+            echo FORMAT_EXACT=PASS
+          else
+            python3 - "$LOGDIR/format.log" <<'PY'
+          import re,sys,pathlib
+          log=pathlib.Path(sys.argv[1]).read_text(errors='replace')
+          hunks=re.findall(r'^Diff in [^\n]+?/(crates/noerith-[a-z-]+)/([^ :\n]+):([0-9]+):?',log,re.M)
+          print('FORMAT_HUNK_COUNT='+str(len(hunks)))
+          for package,name,line in hunks[:80]:
+              print('FORMAT_HUNK='+package+'/'+name+':'+line)
+          PY
+          fi
           set +e
           cargo check --locked -p noerith-broker --tests --message-format=json >"$LOGDIR/compiler.json" 2>"$LOGDIR/compiler.stderr"
           status=$?
