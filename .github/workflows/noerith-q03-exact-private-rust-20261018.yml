@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: 9abb7a2dbfdec5a832e1557f0b0e8f407490241c
+      TARGET_SHA: d29432e590464103718a907a19fe89e86566c27b
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -59,6 +59,7 @@ jobs:
           check dependency-boundary python3 tools/verify_dependency_boundaries.py
           check resolution-certificate cargo test --locked -p noerith-effects --test s03_foundation
           check maintenance-admission cargo test --locked -p noerith-storage --test q03_maintenance_admission
+          check generation-startup cargo test --locked -p noerith-storage --test q03_generation_startup
           check focused-routing cargo test --locked -p noerith-cognition --test executive
           check generation-reference python3 tools/research/q03_generation_activation_reference.py
           check isolated-oci python3 tools/verify_isolated_std_crate.py crates/noerith-sandbox-oci
