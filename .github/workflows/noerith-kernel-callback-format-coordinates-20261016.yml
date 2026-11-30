@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
-      TARGET_SHA: 001412ec6c64f980a69a7df62c72e3e401e56e98
+      TARGET_SHA: bea77e0717fc4435441a64b56aa2eb769ffdc05d
     steps:
       - uses: actions/checkout@v4
         with:
@@ -31,22 +31,15 @@ jobs:
           cd "$ROOT"
           rustup toolchain install 1.98.1 --profile minimal --component rustfmt --no-self-update >"$RUNNER_TEMP/rustup.log" 2>&1
           export RUSTUP_TOOLCHAIN=1.98.1
-          if cargo test --locked -p noerith-storage --test q03_maintenance_admission >"$LOG" 2>&1; then
-            echo MAINTENANCE_RED=UNEXPECTED_PASS
+          if cargo test --locked -p noerith-broker --test s03_s04_ledger_bound_graph >"$LOG" 2>&1; then
+            echo GRAPH_RED=UNEXPECTED_PASS
+            exit 1
+          elif grep -Fq 'unresolved imports' "$LOG" && grep -Fq 'LedgerBoundGraph' "$LOG"; then
+            echo GRAPH_RED=MISSING_LEDGER_GRAPH_API
+          else
+            echo GRAPH_RED=WRONG_FAILURE_CLASS
             exit 1
           fi
-          python3 - "$LOG" <<'PY'
-          import re,sys,pathlib
-          log=pathlib.Path(sys.argv[1]).read_text(errors='replace')
-          section=log.rsplit('\nfailures:',1)[-1].split('\ntest result:',1)[0]
-          names=re.findall(r'#\[test\]\s*fn\s+(\w+)\s*\(',pathlib.Path('crates/noerith-storage/tests/q03_maintenance_admission.rs').read_text())
-          failed=re.findall(r'^    (\w+)
-          print('MAINTENANCE_FAILURE_INDICES='+','.join(str(names.index(n)) for n in failed if n in names))
-          print('MAINTENANCE_FAILURE_COUNT='+str(len(failed)))
-          if len(failed)!=4 or 'test result: FAILED.' not in log:
-              raise SystemExit('MAINTENANCE_RED=WRONG_FAILURE_CLASS')
-          print('MAINTENANCE_RED=OBSERVED_FOUR_FAILURES')
-          PY
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
           git diff --quiet --exit-code
       - name: Clean private checkout
