@@ -76,184 +76,24 @@ jobs:
           print('FORMAT_HUNK_COUNT='+str(len(hunks)))
           for package,name,line in hunks[:80]:
               print('FORMAT_HUNK='+package+'/'+name+':'+line)
-          # Whitespace-only formatting geometry; never print old/new code.
-          pieces=re.split(r'(?m)^Diff in ([^\n]+):([0-9]+):\s* cargo clippy --locked --workspace --all-targets --message-format=json -- -D warnings
-          # Only lint codes and source-location coordinates may leave private
-          # checkout. Never print diagnostic text, code snippets, or raw logs.
-          python3 - "$LOGDIR/workspace-clippy.log" <<'PY'
-          import json,re,sys
-          count=0
-          for line in open(sys.argv[1],encoding="utf-8",errors="replace"):
-              if not line.startswith("{"):
-                  continue
-              try:
-                  event=json.loads(line)
-              except (ValueError,TypeError):
-                  continue
-              if event.get("reason")!="compiler-message":
-                  continue
-              message=event.get("message") or {}
-              if message.get("level")!="error":
-                  continue
-              value=(message.get("code") or {}).get("code") or "unclassified"
-              lint=value if re.fullmatch(r"(?:clippy::)?[a-z_0-9]+|E\d{4}",value) else "unclassified"
-              spans=message.get("spans") or []
-              primary=next((s for s in spans if s.get("is_primary")), {})
-              path=primary.get("file_name","")
-              if not re.fullmatch(r"crates/noerith-[a-z-]+/(?:src|tests)/[a-zA-Z0-9_./-]+\.rs",path):
-                  path="redacted"
-              line_number=primary.get("line_start",0)
-              if not isinstance(line_number,int):
-                  line_number=0
-              print("CLIPPY_DIAG="+lint+"@"+path+":"+str(line_number))
-              count+=1
-              if count>=24:
-                  break
-          PY
-          check workspace-tests cargo test --locked --workspace --no-fail-fast
-          python3 - "$LOGDIR/workspace-tests.log" <<'PY'
-          import pathlib,re,sys
-          log=pathlib.Path(sys.argv[1]).read_text(errors='replace')
-          failures=re.findall(r'(?m)^test ([\w:]+) \.\.\. FAILED$',log)
-          print('WORKSPACE_FAILED_COUNT='+str(len(failures)))
-          for name in failures[:40]:
-              part=log.split('---- '+name+' stdout ----',1)[-1].split('\n---- ',1)[0].split('\nfailures:',1)[0]
-              line=re.search(r'(crates/noerith-[a-z-]+/(?:src|tests)/[a-zA-Z0-9_./-]+\.rs):(\d+):\d+',part)
-              cat=next((x for x in ('IntegrityMismatch','StoreMaintenanceBusy','DatabaseBusy','DatabaseLocked','CannotOpen','NotADatabase','UnsupportedSchemaVersion','StaleLifecycle','CipherInactive','LimitExceeded','Custody','WouldBlock','InvalidTransition','SchedulerCreatesProtectedConflict','Sqlite','NotFound') if x in part),'OTHER')
-              if line and pathlib.Path(line.group(1)).is_file():
-                  print('WORKSPACE_FAILURE='+line.group(1)+':'+line.group(2)+':'+cat)
-          PY
-          check import-mutation cargo test --locked -p noerith-storage --test q03_import_mutation -- --nocapture
-          check database-keys cargo test --locked -p noerith-storage --test q03_database_key_separation -- --nocapture
-          git diff --exit-code --quiet
-          # Export formatter changes only as authenticated ciphertext.
-          cargo fmt --all >"$LOGDIR/format-generation.log" 2>&1
-          cargo fmt --manifest-path tools/q06-fixed-corpus-analyzer/Cargo.toml >>"$LOGDIR/format-generation.log" 2>&1
-          git diff --binary HEAD -- >"$LOGDIR/rustfmt.patch"
-          git restore --source=HEAD --worktree .
-          git diff --exit-code --quiet
-          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
-          printf '%s\n' "$status" >"$LOGDIR/exit-status.txt"
-          test "$status" -eq 0
-      - name: Encrypt diagnostics without releasing private logs
-        if: always()
-        shell: bash
-        run: |
-          set -euo pipefail
-          LOGDIR="$RUNNER_TEMP/noerith-consolidation-logs"
-          test -d "$LOGDIR"
-          tar -C "$LOGDIR" -cf "$RUNNER_TEMP/consolidation-diagnostics.tar" .
-          openssl cms -encrypt -aes-256-gcm -binary -in "$RUNNER_TEMP/consolidation-diagnostics.tar" -out "$RUNNER_TEMP/consolidation-diagnostics.cms" -outform DER "$GITHUB_WORKSPACE/certs/noerith-consolidation-20261025.pem" >"$RUNNER_TEMP/encryption.log" 2>&1
-          test -s "$RUNNER_TEMP/consolidation-diagnostics.cms"
-          echo "PRIVATE_DIAGNOSTICS_CIPHERTEXT=READY"
-      - name: Export ciphertext only
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: noerith-consolidation-encrypted-diagnostics
-          path: ${{ runner.temp }}/consolidation-diagnostics.cms
-          if-no-files-found: error
-          retention-days: 1
-      - name: Remove ephemeral private checkout and plaintext
-        if: always()
-        run: rm -rf "$RUNNER_TEMP/noerith-private-source" "$RUNNER_TEMP/noerith-consolidation-logs" "$RUNNER_TEMP/consolidation-diagnostics.tar"
-, log)
+          # Only numeric whitespace geometry is emitted; no source text.
+          pieces=re.split(r'(?m)^Diff in (.+?):([0-9]+):$',log)
           emitted=0
-          for index in range(1,len(pieces)-2,3):
-              location,coordinate,chunk=pieces[index:index+3]
-              match=re.search(r'/(crates/noerith-[a-z-]+/[^ :\n]+\.rs) cargo clippy --locked --workspace --all-targets --message-format=json -- -D warnings
-          # Only lint codes and source-location coordinates may leave private
-          # checkout. Never print diagnostic text, code snippets, or raw logs.
-          python3 - "$LOGDIR/workspace-clippy.log" <<'PY'
-          import json,re,sys
-          count=0
-          for line in open(sys.argv[1],encoding="utf-8",errors="replace"):
-              if not line.startswith("{"):
-                  continue
-              try:
-                  event=json.loads(line)
-              except (ValueError,TypeError):
-                  continue
-              if event.get("reason")!="compiler-message":
-                  continue
-              message=event.get("message") or {}
-              if message.get("level")!="error":
-                  continue
-              value=(message.get("code") or {}).get("code") or "unclassified"
-              lint=value if re.fullmatch(r"(?:clippy::)?[a-z_0-9]+|E\d{4}",value) else "unclassified"
-              spans=message.get("spans") or []
-              primary=next((s for s in spans if s.get("is_primary")), {})
-              path=primary.get("file_name","")
-              if not re.fullmatch(r"crates/noerith-[a-z-]+/(?:src|tests)/[a-zA-Z0-9_./-]+\.rs",path):
-                  path="redacted"
-              line_number=primary.get("line_start",0)
-              if not isinstance(line_number,int):
-                  line_number=0
-              print("CLIPPY_DIAG="+lint+"@"+path+":"+str(line_number))
-              count+=1
-              if count>=24:
-                  break
-          PY
-          check workspace-tests cargo test --locked --workspace --no-fail-fast
-          python3 - "$LOGDIR/workspace-tests.log" <<'PY'
-          import pathlib,re,sys
-          log=pathlib.Path(sys.argv[1]).read_text(errors='replace')
-          failures=re.findall(r'(?m)^test ([\w:]+) \.\.\. FAILED$',log)
-          print('WORKSPACE_FAILED_COUNT='+str(len(failures)))
-          for name in failures[:40]:
-              part=log.split('---- '+name+' stdout ----',1)[-1].split('\n---- ',1)[0].split('\nfailures:',1)[0]
-              line=re.search(r'(crates/noerith-[a-z-]+/(?:src|tests)/[a-zA-Z0-9_./-]+\.rs):(\d+):\d+',part)
-              cat=next((x for x in ('IntegrityMismatch','StoreMaintenanceBusy','DatabaseBusy','DatabaseLocked','CannotOpen','NotADatabase','UnsupportedSchemaVersion','StaleLifecycle','CipherInactive','LimitExceeded','Custody','WouldBlock','InvalidTransition','SchedulerCreatesProtectedConflict','Sqlite','NotFound') if x in part),'OTHER')
-              if line and pathlib.Path(line.group(1)).is_file():
-                  print('WORKSPACE_FAILURE='+line.group(1)+':'+line.group(2)+':'+cat)
-          PY
-          check import-mutation cargo test --locked -p noerith-storage --test q03_import_mutation -- --nocapture
-          check database-keys cargo test --locked -p noerith-storage --test q03_database_key_separation -- --nocapture
-          git diff --exit-code --quiet
-          # Export formatter changes only as authenticated ciphertext.
-          cargo fmt --all >"$LOGDIR/format-generation.log" 2>&1
-          cargo fmt --manifest-path tools/q06-fixed-corpus-analyzer/Cargo.toml >>"$LOGDIR/format-generation.log" 2>&1
-          git diff --binary HEAD -- >"$LOGDIR/rustfmt.patch"
-          git restore --source=HEAD --worktree .
-          git diff --exit-code --quiet
-          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
-          printf '%s\n' "$status" >"$LOGDIR/exit-status.txt"
-          test "$status" -eq 0
-      - name: Encrypt diagnostics without releasing private logs
-        if: always()
-        shell: bash
-        run: |
-          set -euo pipefail
-          LOGDIR="$RUNNER_TEMP/noerith-consolidation-logs"
-          test -d "$LOGDIR"
-          tar -C "$LOGDIR" -cf "$RUNNER_TEMP/consolidation-diagnostics.tar" .
-          openssl cms -encrypt -aes-256-gcm -binary -in "$RUNNER_TEMP/consolidation-diagnostics.tar" -out "$RUNNER_TEMP/consolidation-diagnostics.cms" -outform DER "$GITHUB_WORKSPACE/certs/noerith-consolidation-20261025.pem" >"$RUNNER_TEMP/encryption.log" 2>&1
-          test -s "$RUNNER_TEMP/consolidation-diagnostics.cms"
-          echo "PRIVATE_DIAGNOSTICS_CIPHERTEXT=READY"
-      - name: Export ciphertext only
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: noerith-consolidation-encrypted-diagnostics
-          path: ${{ runner.temp }}/consolidation-diagnostics.cms
-          if-no-files-found: error
-          retention-days: 1
-      - name: Remove ephemeral private checkout and plaintext
-        if: always()
-        run: rm -rf "$RUNNER_TEMP/noerith-private-source" "$RUNNER_TEMP/noerith-consolidation-logs" "$RUNNER_TEMP/consolidation-diagnostics.tar"
-,location)
-              if not match:
+          for i in range(1,len(pieces)-2,3):
+              location,coordinate,chunk=pieces[i:i+3]
+              m=re.search(r'/(crates/noerith-[a-z-]+/[^ :]+\.rs)$',location)
+              if not m:
                   continue
               for line in chunk.splitlines():
                   if line[:1] not in ('-','+') or line.startswith(('---','+++')):
                       continue
                   body=line[1:]
                   leading=len(body)-len(body.lstrip(' '))
-                  print('FORMAT_GEOMETRY='+match.group(1)+':'+coordinate+':'+line[0]+':'+str(len(body))+':'+str(leading))
+                  print('FORMAT_GEOMETRY='+m.group(1)+':'+coordinate+':'+line[0]+':'+str(len(body))+':'+str(leading))
                   emitted+=1
-                  if emitted>=70:
+                  if emitted>=60:
                       break
-              if emitted>=70:
+              if emitted>=60:
                   break
           PY
           check workspace-clippy cargo clippy --locked --workspace --all-targets --message-format=json -- -D warnings
