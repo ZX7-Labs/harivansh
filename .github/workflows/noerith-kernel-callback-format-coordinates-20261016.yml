@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
-      TARGET_SHA: 7f69123159c16342de882f27acc5c8706e59324b
+      TARGET_SHA: 001412ec6c64f980a69a7df62c72e3e401e56e98
     steps:
       - uses: actions/checkout@v4
         with:
@@ -31,38 +31,19 @@ jobs:
           cd "$ROOT"
           rustup toolchain install 1.98.1 --profile minimal --component rustfmt --no-self-update >"$RUNNER_TEMP/rustup.log" 2>&1
           export RUSTUP_TOOLCHAIN=1.98.1
-          set +e
-          cargo test --locked -p noerith-effects --test s03_foundation >"$LOG" 2>&1
-          status=$?
-          set -e
+          if cargo test --locked -p noerith-storage --test q03_maintenance_admission >"$LOG" 2>&1; then
+            echo MAINTENANCE_RED=UNEXPECTED_PASS
+            exit 1
+          fi
           python3 - "$LOG" <<'PY'
           import re,sys,pathlib
           log=pathlib.Path(sys.argv[1]).read_text(errors='replace')
-          text=pathlib.Path('crates/noerith-effects/tests/s03_foundation.rs').read_text()
-          names=re.findall(r'#\[test\]\s*fn\s+(\w+)\s*\(',text)
-          for name in re.findall(r'^test (\w+) \.\.\. FAILED$',log,re.M):
-              if name not in names: raise SystemExit('DIAG_UNEXPECTED_TEST')
-              section=log.split('---- '+name+' stdout ----',1)[-1].split('\n---- ',1)[0].split('\nfailures:',1)[0]
-              cat='OTHER'
-              for label in ('ExecutionUnhealthy','InvalidTransition','StaleFence','MissingEvidence','RetryNotAllowed','RetryBudgetExhausted','IdempotencyExpired','UnqualifiedAdapter','NotFound','Sqlite','Json'):
-                  if label in section: cat=label; break
-              line=re.search(r'crates/noerith-effects/tests/s03_foundation.rs:(\d+):\d+',section)
-              print('CERTIFICATE_FAILURE_INDEX='+str(names.index(name))+':'+cat+':'+(line.group(1) if line else '0'))
-          print('CERTIFICATE_FAILED_COUNT='+str(len(re.findall(r'^test \w+ \.\.\. FAILED$',log,re.M))))
-          if not re.search(r'^test result:',log,re.M): print('CERTIFICATE_NO_TEST_RESULT')
+          failed=re.findall(r'^test (\w+) \.\.\. FAILED$',log,re.M)
+          expected={'q03_live_handles_share_admission_and_hold_it_until_last_close','q03_exclusive_maintenance_denies_open_before_database_or_blob_creation','q03_maintenance_child_process_exit_releases_exclusive_lock','q03_maintenance_rejects_symlink_and_hardlink_lock_aliases'}
+          if set(failed)!=expected or 'test result: FAILED.' not in log:
+              raise SystemExit('MAINTENANCE_RED=WRONG_FAILURE_CLASS')
+          print('MAINTENANCE_RED=OBSERVED_FOUR_FAILURES')
           PY
-          if cargo fmt --all -- --check >"$LOG" 2>&1; then
-            echo FORMAT_EXACT=PASS
-          else
-            python3 - "$LOG" <<'PY'
-          import re,sys,pathlib
-          log=pathlib.Path(sys.argv[1]).read_text(errors='replace')
-          m=re.findall(r'^Diff in [^\n]+?/(crates/noerith-[a-z-]+)/([^ :\n]+):([0-9]+):?',log,re.M)
-          print('FORMAT_HUNK_COUNT='+str(len(m)))
-          for package,name,line in m[:80]:
-              print('FORMAT_HUNK='+package+'/'+name+':'+line)
-          PY
-          fi
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
           git diff --quiet --exit-code
       - name: Clean private checkout
