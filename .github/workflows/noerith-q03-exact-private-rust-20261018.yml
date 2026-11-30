@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: 3de502d5c8e0a815f121b3ee5ad71c1b9a94e792
+      TARGET_SHA: 5f4375913df746b80e3eb6ca3fd41945b79b7a18
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -76,7 +76,39 @@ jobs:
           for package,name,line in hunks[:80]:
               print('FORMAT_HUNK='+package+'/'+name+':'+line)
           PY
-          check workspace-clippy cargo clippy --locked --workspace --all-targets -- -D warnings
+          check workspace-clippy cargo clippy --locked --workspace --all-targets --message-format=json -- -D warnings
+          # Only lint codes and source-location coordinates may leave private
+          # checkout. Never print diagnostic text, code snippets, or raw logs.
+          python3 - "$LOGDIR/workspace-clippy.log" <<'PY'
+          import json,re,sys
+          count=0
+          for line in open(sys.argv[1],encoding="utf-8",errors="replace"):
+              if not line.startswith("{"):
+                  continue
+              try:
+                  event=json.loads(line)
+              except (ValueError,TypeError):
+                  continue
+              if event.get("reason")!="compiler-message":
+                  continue
+              message=event.get("message") or {}
+              if message.get("level")!="error":
+                  continue
+              value=(message.get("code") or {}).get("code") or "unclassified"
+              lint=value if re.fullmatch(r"(?:clippy::)?[a-z_0-9]+|E\d{4}",value) else "unclassified"
+              spans=message.get("spans") or []
+              primary=next((s for s in spans if s.get("is_primary")), {})
+              path=primary.get("file_name","")
+              if not re.fullmatch(r"crates/noerith-[a-z-]+/(?:src|tests)/[a-zA-Z0-9_./-]+\.rs",path):
+                  path="redacted"
+              line_number=primary.get("line_start",0)
+              if not isinstance(line_number,int):
+                  line_number=0
+              print("CLIPPY_DIAG="+lint+"@"+path+":"+str(line_number))
+              count+=1
+              if count>=24:
+                  break
+          PY
           check workspace-tests cargo test --locked --workspace --no-fail-fast
           python3 - "$LOGDIR/workspace-tests.log" <<'PY'
           import pathlib,re,sys
