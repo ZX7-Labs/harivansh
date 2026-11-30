@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: 45ee0dc43b3c4dd890e3c744433c41e2cf0165b7
+      TARGET_SHA: 373de69a963a9886eb42446bb85ee4f512c90ed6
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -63,6 +63,7 @@ jobs:
           check restore-inspection cargo test --locked -p noerith-storage --test q03_restore_inspection
           check inherited-admission cargo test --locked -p noerith-storage --lib admission_drop_releases_lock_even_with_inherited_open_description
           check focused-routing cargo test --locked -p noerith-cognition --test executive
+          check focused-allocation cargo test --locked -p noerith-cognition --test graph
           check generation-reference python3 tools/research/q03_generation_activation_reference.py
           check isolated-oci python3 tools/verify_isolated_std_crate.py crates/noerith-sandbox-oci
           check offline-oci python3 tools/verify_linux_oci_sandbox.py --self-test-only
@@ -77,6 +78,54 @@ jobs:
           PY
           check workspace-clippy cargo clippy --locked --workspace --all-targets -- -D warnings
           check workspace-tests cargo test --locked --workspace --no-fail-fast
+          python3 - "$LOGDIR/workspace-tests.log" <<'PY'
+          import pathlib,re,sys
+          log=pathlib.Path(sys.argv[1]).read_text(errors='replace')
+          # Never emit test bodies, source text, panic messages, or actual values.
+          # Restrict diagnostic metadata to known Rust source coordinates.
+          failures=re.findall(r'(?m)^test ([\w:]+) \.\.\. FAILED          check import-mutation cargo test --locked -p noerith-storage --test q03_import_mutation -- --nocapture
+          check database-keys cargo test --locked -p noerith-storage --test q03_database_key_separation -- --nocapture
+          git diff --exit-code --quiet
+          # Export formatter changes only as authenticated ciphertext.
+          cargo fmt --all >"$LOGDIR/format-generation.log" 2>&1
+          cargo fmt --manifest-path tools/q06-fixed-corpus-analyzer/Cargo.toml >>"$LOGDIR/format-generation.log" 2>&1
+          git diff --binary HEAD -- >"$LOGDIR/rustfmt.patch"
+          git restore --source=HEAD --worktree .
+          git diff --exit-code --quiet
+          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          printf '%s\n' "$status" >"$LOGDIR/exit-status.txt"
+          test "$status" -eq 0
+      - name: Encrypt diagnostics without releasing private logs
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          LOGDIR="$RUNNER_TEMP/noerith-consolidation-logs"
+          test -d "$LOGDIR"
+          tar -C "$LOGDIR" -cf "$RUNNER_TEMP/consolidation-diagnostics.tar" .
+          openssl cms -encrypt -aes-256-gcm -binary -in "$RUNNER_TEMP/consolidation-diagnostics.tar" -out "$RUNNER_TEMP/consolidation-diagnostics.cms" -outform DER "$GITHUB_WORKSPACE/certs/noerith-consolidation-20261025.pem" >"$RUNNER_TEMP/encryption.log" 2>&1
+          test -s "$RUNNER_TEMP/consolidation-diagnostics.cms"
+          echo "PRIVATE_DIAGNOSTICS_CIPHERTEXT=READY"
+      - name: Export ciphertext only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: noerith-consolidation-encrypted-diagnostics
+          path: ${{ runner.temp }}/consolidation-diagnostics.cms
+          if-no-files-found: error
+          retention-days: 1
+      - name: Remove ephemeral private checkout and plaintext
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/noerith-private-source" "$RUNNER_TEMP/noerith-consolidation-logs" "$RUNNER_TEMP/consolidation-diagnostics.tar"
+,log)
+          print('WORKSPACE_FAILED_COUNT='+str(len(failures)))
+          for name in failures[:40]:
+              part=log.split('---- '+name+' stdout ----',1)[-1].split('\n---- ',1)[0].split('\nfailures:',1)[0]
+              line=re.search(r'(crates/noerith-[a-z-]+/(?:src|tests)/[a-zA-Z0-9_./-]+\.rs):(\d+):\d+',part)
+              cat=next((x for x in ('IntegrityMismatch','StoreMaintenanceBusy','DatabaseBusy','DatabaseLocked','CannotOpen','NotADatabase','UnsupportedSchemaVersion','StaleLifecycle','CipherInactive','LimitExceeded','Custody','WouldBlock','InvalidTransition','SchedulerCreatesProtectedConflict','Sqlite','NotFound') if x in part),'OTHER')
+              if line and pathlib.Path(line.group(1)).is_file():
+                  print('WORKSPACE_FAILURE='+line.group(1)+':'+line.group(2)+':'+cat)
+          PY
           check import-mutation cargo test --locked -p noerith-storage --test q03_import_mutation -- --nocapture
           check database-keys cargo test --locked -p noerith-storage --test q03_database_key_separation -- --nocapture
           git diff --exit-code --quiet
