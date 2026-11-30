@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
-      TARGET_SHA: 1a967b21193666d6ab2573e6cfa8bd4a4525df66
+      TARGET_SHA: 688bbc1a990b8396a646fb114fb245f7459c04a0
     steps:
       - uses: actions/checkout@v4
         with:
@@ -31,15 +31,19 @@ jobs:
           cd "$ROOT"
           rustup toolchain install 1.98.1 --profile minimal --component rustfmt --no-self-update >"$RUNNER_TEMP/rustup.log" 2>&1
           export RUSTUP_TOOLCHAIN=1.98.1
-          if cargo test --locked -p noerith-broker --test s03_s04_ledger_bound_graph ledger_graph_precommit_cancellation_requires_durable_no_dispatch_evidence >"$LOG" 2>&1; then
-            echo PRECOMMIT_RED=UNEXPECTED_PASS
-            exit 1
-          elif grep -Fq 'test ledger_graph_precommit_cancellation_requires_durable_no_dispatch_evidence ... FAILED' "$LOG" && grep -Fq 'test result: FAILED.' "$LOG"; then
-            echo PRECOMMIT_RED=OBSERVED_ASSERTION_FAILURE
-          else
-            echo PRECOMMIT_RED=WRONG_FAILURE_CLASS
+          if cargo test --locked -p noerith-storage --test q03_generation_startup >"$LOG" 2>&1; then
+            echo GENERATION_STARTUP_RED=UNEXPECTED_PASS
             exit 1
           fi
+          python3 - "$LOG" <<'PY'
+          import re,sys,pathlib
+          log=pathlib.Path(sys.argv[1]).read_text(errors='replace')
+          failed=re.findall(r'^test (\w+) \.\.\. FAILED$',log,re.M)
+          print('GENERATION_STARTUP_FAILURE_COUNT='+str(len(failed)))
+          if len(failed)!=5 or 'test result: FAILED.' not in log:
+              raise SystemExit('GENERATION_STARTUP_RED=WRONG_FAILURE_CLASS')
+          print('GENERATION_STARTUP_RED=OBSERVED_FIVE_FAILURES')
+          PY
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
           git diff --quiet --exit-code
       - name: Clean private checkout
