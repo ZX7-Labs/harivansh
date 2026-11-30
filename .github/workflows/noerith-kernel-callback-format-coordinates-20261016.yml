@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
-      TARGET_SHA: 70681fab68ba41ed4a4e36973eb3764a40f9cc12
+      TARGET_SHA: 373de69a963a9886eb42446bb85ee4f512c90ed6
     steps:
       - uses: actions/checkout@v4
         with:
@@ -32,19 +32,18 @@ jobs:
           rustup toolchain install 1.98.1 --profile minimal --component rustfmt --no-self-update >"$RUNNER_TEMP/rustup.log" 2>&1
           export RUSTUP_TOOLCHAIN=1.98.1
           if cargo test --locked -p noerith-cognition --test graph >"$LOG" 2>&1; then
-            echo ALLOCATION_RED=UNEXPECTED_PASS
+            echo GRAPH_ALLOCATION=PASS
+          else
+            python3 - "$LOG" <<'PY'
+          import re,sys,pathlib
+          log=pathlib.Path(sys.argv[1]).read_text(errors='replace')
+          names=re.findall(r'#\[test\]\s*fn\s+(\w+)\s*\(',pathlib.Path('crates/noerith-cognition/tests/graph.rs').read_text())
+          for n in re.findall(r'^test (\w+) \.\.\. FAILED$',log,re.M):
+              if n in names: print('GRAPH_FAILURE_INDEX='+str(names.index(n)))
+          PY
+            echo GRAPH_ALLOCATION=FAIL
             exit 1
           fi
-          python3 - "$LOG" <<'PY'
-          import pathlib,re,sys
-          log=pathlib.Path(sys.argv[1]).read_text(errors='replace')
-          failed=re.findall(r'^test (\w+) \.\.\. FAILED$',log,re.M)
-          expected={'s04_retained_protected_allocation_blocks_conflicts_through_nonterminal_states','s04_terminal_label_without_effect_resolution_does_not_release_protected_allocation','s04_reversed_conflict_edges_cannot_duplicate_one_exclusion_claim','s04_graph_refuses_unqualified_scheduler_dispositions_at_final_boundary'}
-          print('ALLOCATION_FAILED_COUNT='+str(len(failed)))
-          if set(failed)!=expected or 'test result: FAILED.' not in log:
-              raise SystemExit('ALLOCATION_RED=WRONG_FAILURE_CLASS')
-          print('ALLOCATION_RED=OBSERVED_FOUR_FAILURES')
-          PY
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
           git diff --quiet --exit-code
       - name: Clean private checkout
