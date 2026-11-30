@@ -38,9 +38,21 @@ jobs:
           python3 - "$LOG" <<'PY'
           import re,sys,pathlib
           log=pathlib.Path(sys.argv[1]).read_text(errors='replace')
-          section=log.split('\nfailures:',1)[0]
+          section=log.rsplit('\nfailures:',1)[-1].split('\ntest result:',1)[0]
           names=re.findall(r'#\[test\]\s*fn\s+(\w+)\s*\(',pathlib.Path('crates/noerith-storage/tests/q03_maintenance_admission.rs').read_text())
-          failed=re.findall(r'^test (\w+) \.\.\. FAILED$',section,re.M)
+          failed=re.findall(r'^    (\w+)
+          print('MAINTENANCE_FAILURE_INDICES='+','.join(str(names.index(n)) for n in failed if n in names))
+          print('MAINTENANCE_FAILURE_COUNT='+str(len(failed)))
+          if len(failed)!=4 or 'test result: FAILED.' not in log:
+              raise SystemExit('MAINTENANCE_RED=WRONG_FAILURE_CLASS')
+          print('MAINTENANCE_RED=OBSERVED_FOUR_FAILURES')
+          PY
+          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          git diff --quiet --exit-code
+      - name: Clean private checkout
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/noerith-private-source" "$RUNNER_TEMP/private-rustfmt.log"
+,section,re.M)
           print('MAINTENANCE_FAILURE_INDICES='+','.join(str(names.index(n)) for n in failed if n in names))
           print('MAINTENANCE_FAILURE_COUNT='+str(len(failed)))
           if len(failed)!=4 or 'test result: FAILED.' not in log:
