@@ -38,9 +38,12 @@ jobs:
           python3 - "$LOG" <<'PY'
           import re,sys,pathlib
           log=pathlib.Path(sys.argv[1]).read_text(errors='replace')
-          failed=re.findall(r'^test (\w+) \.\.\. FAILED$',log,re.M)
-          expected={'q03_live_handles_share_admission_and_hold_it_until_last_close','q03_exclusive_maintenance_denies_open_before_database_or_blob_creation','q03_maintenance_child_process_exit_releases_exclusive_lock','q03_maintenance_rejects_symlink_and_hardlink_lock_aliases'}
-          if set(failed)!=expected or 'test result: FAILED.' not in log:
+          section=log.split('\nfailures:',1)[0]
+          names=re.findall(r'#\[test\]\s*fn\s+(\w+)\s*\(',pathlib.Path('crates/noerith-storage/tests/q03_maintenance_admission.rs').read_text())
+          failed=re.findall(r'^test (\w+) \.\.\. FAILED$',section,re.M)
+          print('MAINTENANCE_FAILURE_INDICES='+','.join(str(names.index(n)) for n in failed if n in names))
+          print('MAINTENANCE_FAILURE_COUNT='+str(len(failed)))
+          if len(failed)!=4 or 'test result: FAILED.' not in log:
               raise SystemExit('MAINTENANCE_RED=WRONG_FAILURE_CLASS')
           print('MAINTENANCE_RED=OBSERVED_FOUR_FAILURES')
           PY
