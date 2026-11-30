@@ -45,15 +45,3 @@ jobs:
       - name: Clean private checkout
         if: always()
         run: rm -rf "$RUNNER_TEMP/noerith-private-source" "$RUNNER_TEMP/private-rustfmt.log"
-,section,re.M)
-          print('MAINTENANCE_FAILURE_INDICES='+','.join(str(names.index(n)) for n in failed if n in names))
-          print('MAINTENANCE_FAILURE_COUNT='+str(len(failed)))
-          if len(failed)!=4 or 'test result: FAILED.' not in log:
-              raise SystemExit('MAINTENANCE_RED=WRONG_FAILURE_CLASS')
-          print('MAINTENANCE_RED=OBSERVED_FOUR_FAILURES')
-          PY
-          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
-          git diff --quiet --exit-code
-      - name: Clean private checkout
-        if: always()
-        run: rm -rf "$RUNNER_TEMP/noerith-private-source" "$RUNNER_TEMP/private-rustfmt.log"
