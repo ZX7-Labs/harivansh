@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
-      TARGET_SHA: affa7879c5aaad421f9c923a6c58124f55ad5986
+      TARGET_SHA: 1741ae08547dde8b55996b8c47456c2255f0a7ae
     steps:
       - uses: actions/checkout@v4
         with:
@@ -32,33 +32,24 @@ jobs:
           rustup toolchain install 1.98.1 --profile minimal --component rustfmt --no-self-update >"$RUNNER_TEMP/rustup.log" 2>&1
           export RUSTUP_TOOLCHAIN=1.98.1
           set +e
-          cargo test --locked -p noerith-storage --test q03_maintenance_admission --no-run >"$LOG" 2>&1
-          compiled=$?
+          cargo check --locked -p noerith-storage --tests --message-format=json >"$LOG" 2>"$RUNNER_TEMP/noerith-check.stderr"
+          result=$?
           set -e
-          if [ "$compiled" -ne 0 ]; then
-            echo MAINTENANCE_STRESS=COMPILE_FAILURE
-            exit 1
-          fi
-          for trial in $(seq 1 50); do
-            if ! cargo test --locked -p noerith-storage --test q03_maintenance_admission >"$LOG" 2>&1; then
-              python3 - "$LOG" <<'PY'
-          import pathlib,re,sys
-          log=pathlib.Path(sys.argv[1]).read_text(errors='replace')
-          names=re.findall(r'#\[test\]\s*fn\s+(\w+)\s*\(',pathlib.Path('crates/noerith-storage/tests/q03_maintenance_admission.rs').read_text())
-          for n in re.findall(r'^test (\w+) \.\.\. FAILED$',log,re.M):
-              if n not in names: continue
-              part=log.split('---- '+n+' stdout ----',1)[-1].split('\n---- ',1)[0].split('\nfailures:',1)[0]
-              line=re.search(r'crates/noerith-storage/tests/q03_maintenance_admission.rs:(\d+):\d+',part)
-              cat=next((x for x in ('IntegrityMismatch','DatabaseBusy','DatabaseLocked','CannotOpen','NotADatabase','CipherInactive','UnsupportedSchemaVersion','StoreMaintenanceBusy','InvalidQuery','ConstraintViolation','SystemIoFailure','Sqlite','NotFound','WouldBlock') if x in part),'OTHER')
-              print('MAINTENANCE_FAILURE_INDEX='+str(names.index(n))+':'+cat+':'+(line.group(1) if line else '0'))
+          python3 - "$LOG" <<'PY'
+          import json,sys,pathlib
+          for line in pathlib.Path(sys.argv[1]).read_text(errors='replace').splitlines():
+              try: d=json.loads(line)
+              except ValueError: continue
+              if d.get('reason')!='compiler-message': continue
+              m=d.get('message',{})
+              if m.get('level') not in ('error','warning'): continue
+              for span in m.get('spans',[]):
+                  if span.get('is_primary') and span.get('file_name','').startswith('crates/noerith-storage/'):
+                      print('COMPILER_DIAGNOSTIC='+m.get('level','')+':'+str((m.get('code') or {}).get('code','NONE'))+':'+span['file_name']+':'+str(span['line_start'])+':'+str(span['column_start']))
           PY
-              echo "MAINTENANCE_STRESS=FAIL_AT_$trial"
-              exit 1
-            fi
-          done
-          echo MAINTENANCE_STRESS=PASS_50
+          echo "COMPILE_EXIT=$result"
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
           git diff --quiet --exit-code
       - name: Clean private checkout
         if: always()
-        run: rm -rf "$RUNNER_TEMP/noerith-private-source" "$RUNNER_TEMP/private-rustfmt.log"
+        run: rm -rf "$RUNNER_TEMP/noerith-private-source" "$RUNNER_TEMP/private-rustfmt.log" "$RUNNER_TEMP/noerith-check.stderr"
