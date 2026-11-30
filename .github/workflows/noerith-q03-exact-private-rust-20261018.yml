@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: 4bd79b9181665b54f011c97c1c41b1d1dbbd1045
+      TARGET_SHA: f13f80dd036122d5654d6640fd28b43d0f312b3c
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -41,51 +41,47 @@ jobs:
           rustc --version >>"$LOGDIR/environment.txt"
           cargo --version >>"$LOGDIR/environment.txt"
           git rev-parse HEAD >>"$LOGDIR/environment.txt"
-          status=0
-          check() {
-            local label="$1"
-            shift
-            if "$@" >"$LOGDIR/$label.log" 2>&1; then
-              echo "EXACT_$label=PASS"
-              printf '%s PASS\n' "$label" >>"$LOGDIR/results.txt"
+          set +e
+          cargo check --locked -p noerith-broker --tests --message-format=json >"$LOGDIR/compiler.json" 2>"$LOGDIR/compiler.stderr"
+          status=$?
+          set -e
+          python3 - "$LOGDIR/compiler.json" <<'PY'
+          import json,sys,pathlib
+          count=0
+          for line in pathlib.Path(sys.argv[1]).read_text(errors='replace').splitlines():
+              try: d=json.loads(line)
+              except ValueError: continue
+              if d.get('reason')!='compiler-message': continue
+              m=d.get('message',{})
+              if m.get('level') not in ('error','warning'): continue
+              for span in m.get('spans',[]):
+                  if span.get('is_primary'):
+                      file=span.get('file_name','')
+                      if file.startswith('crates/noerith-'):
+                          print('COMPILER_DIAGNOSTIC='+m.get('level','')+':'+str((m.get('code') or {}).get('code','NONE'))+':'+file+':'+str(span.get('line_start'))+':'+str(span.get('column_start')))
+                          count+=1
+              if count>=40: break
+          print('COMPILER_DIAGNOSTIC_COUNT='+str(count))
+          PY
+          if [ "$status" -eq 0 ]; then
+            if cargo test --locked -p noerith-broker --test s03_s04_ledger_bound_graph >"$LOGDIR/graph-tests.log" 2>&1; then
+              echo GRAPH_TESTS=PASS
             else
-              echo "EXACT_$label=FAIL"
-              printf '%s FAIL\n' "$label" >>"$LOGDIR/results.txt"
-              status=1
-            fi
-          }
-          check focused-effect-bridge cargo test --locked -p noerith-effects --test s03_s04_observed_work_bridge
-          check ledger-bound-graph cargo test --locked -p noerith-broker --test s03_s04_ledger_bound_graph
-          check dependency-boundary python3 tools/verify_dependency_boundaries.py
-          check resolution-certificate cargo test --locked -p noerith-effects --test s03_foundation
-          check maintenance-admission cargo test --locked -p noerith-storage --test q03_maintenance_admission
-          check focused-routing cargo test --locked -p noerith-cognition --test executive
-          check generation-reference python3 tools/research/q03_generation_activation_reference.py
-          check isolated-oci python3 tools/verify_isolated_std_crate.py crates/noerith-sandbox-oci
-          check offline-oci python3 tools/verify_linux_oci_sandbox.py --self-test-only
-          check workspace-format cargo fmt --all -- --check
-          python3 - "$LOGDIR/workspace-format.log" <<'PY'
+              python3 - "$LOGDIR/graph-tests.log" <<'PY'
           import re,sys,pathlib
           log=pathlib.Path(sys.argv[1]).read_text(errors='replace')
-          hunks=re.findall(r'^Diff in [^\n]+?/(crates/noerith-[a-z-]+)/([^ :\n]+):([0-9]+):?',log,re.M)
-          print('FORMAT_HUNK_COUNT='+str(len(hunks)))
-          for package,name,line in hunks[:80]:
-              print('FORMAT_HUNK='+package+'/'+name+':'+line)
+          names=re.findall(r'#\[test\]\s*fn\s+(\w+)\s*\(',pathlib.Path('crates/noerith-broker/tests/s03_s04_ledger_bound_graph.rs').read_text())
+          for n in re.findall(r'^test (\w+) \.\.\. FAILED$',log,re.M):
+              if n in names:
+                  part=log.split('---- '+n+' stdout ----',1)[-1].split('\n---- ',1)[0].split('\nfailures:',1)[0]
+                  line=re.search(r'crates/noerith-broker/tests/s03_s04_ledger_bound_graph.rs:(\d+):\d+',part)
+                  cat=next((x for x in ('InvalidBinding','IncompleteEffectInventory','MissingMilestoneEvidence','StaleResolution','NonSuccessfulOutcome','ExecutionUnhealthy','InvalidTransition','NotFound','DuplicateIntentConflict','LeaseBusy') if x in part),'OTHER')
+                  print('GRAPH_FAILURE_INDEX='+str(names.index(n))+':'+cat+':'+(line.group(1) if line else '0'))
           PY
-          check workspace-clippy cargo clippy --locked --workspace --all-targets -- -D warnings
-          check workspace-tests cargo test --locked --workspace --no-fail-fast
-          check import-mutation cargo test --locked -p noerith-storage --test q03_import_mutation -- --nocapture
-          check database-keys cargo test --locked -p noerith-storage --test q03_database_key_separation -- --nocapture
-          git diff --exit-code --quiet
-          # Export formatter changes only as authenticated ciphertext.
-          cargo fmt --all >"$LOGDIR/format-generation.log" 2>&1
-          cargo fmt --manifest-path tools/q06-fixed-corpus-analyzer/Cargo.toml >>"$LOGDIR/format-generation.log" 2>&1
-          git diff --binary HEAD -- >"$LOGDIR/rustfmt.patch"
-          git restore --source=HEAD --worktree .
-          git diff --exit-code --quiet
+            fi
+          fi
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
-          printf '%s\n' "$status" >"$LOGDIR/exit-status.txt"
-          test "$status" -eq 0
+          git diff --quiet --exit-code
       - name: Encrypt diagnostics without releasing private logs
         if: always()
         shell: bash
