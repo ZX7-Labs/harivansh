@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
-      TARGET_SHA: bea77e0717fc4435441a64b56aa2eb769ffdc05d
+      TARGET_SHA: f13f80dd036122d5654d6640fd28b43d0f312b3c
     steps:
       - uses: actions/checkout@v4
         with:
@@ -31,13 +31,13 @@ jobs:
           cd "$ROOT"
           rustup toolchain install 1.98.1 --profile minimal --component rustfmt --no-self-update >"$RUNNER_TEMP/rustup.log" 2>&1
           export RUSTUP_TOOLCHAIN=1.98.1
-          if cargo test --locked -p noerith-broker --test s03_s04_ledger_bound_graph >"$LOG" 2>&1; then
-            echo GRAPH_RED=UNEXPECTED_PASS
+          if cargo test --locked -p noerith-broker --test s03_s04_ledger_bound_graph ledger_graph_precommit_cancellation_requires_durable_no_dispatch_evidence >"$LOG" 2>&1; then
+            echo PRECOMMIT_RED=UNEXPECTED_PASS
             exit 1
-          elif grep -Fq 'unresolved imports' "$LOG" && grep -Fq 'LedgerBoundGraph' "$LOG"; then
-            echo GRAPH_RED=MISSING_LEDGER_GRAPH_API
+          elif grep -Fq 'test ledger_graph_precommit_cancellation_requires_durable_no_dispatch_evidence ... FAILED' "$LOG" && grep -Fq 'test result: FAILED.' "$LOG"; then
+            echo PRECOMMIT_RED=OBSERVED_ASSERTION_FAILURE
           else
-            echo GRAPH_RED=WRONG_FAILURE_CLASS
+            echo PRECOMMIT_RED=WRONG_FAILURE_CLASS
             exit 1
           fi
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
