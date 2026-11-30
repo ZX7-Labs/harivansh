@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
-      TARGET_SHA: 8e6aa0767a5914ef5e4c31861e66a2867b49ad00
+      TARGET_SHA: d7b57f58ece2a405f5f6a50505107660c0ef1551
     steps:
       - uses: actions/checkout@v4
         with:
@@ -31,15 +31,32 @@ jobs:
           cd "$ROOT"
           rustup toolchain install 1.98.1 --profile minimal --component rustfmt --no-self-update >"$RUNNER_TEMP/rustup.log" 2>&1
           export RUSTUP_TOOLCHAIN=1.98.1
-          if cargo test --locked -p noerith-storage --test q03_restore_inspection >"$LOG" 2>&1; then
-            echo RESTORE_INSPECTION_RED=UNEXPECTED_PASS
-            exit 1
-          elif grep -Fq 'no method named `inspect_registered_restore`' "$LOG"; then
-            echo RESTORE_INSPECTION_RED=MISSING_API
-          else
-            echo RESTORE_INSPECTION_RED=WRONG_FAILURE_CLASS
+          set +e
+          cargo test --locked -p noerith-storage --test q03_maintenance_admission --no-run >"$LOG" 2>&1
+          compiled=$?
+          set -e
+          if [ "$compiled" -ne 0 ]; then
+            echo MAINTENANCE_STRESS=COMPILE_FAILURE
             exit 1
           fi
+          for trial in $(seq 1 20); do
+            if ! cargo test --locked -p noerith-storage --test q03_maintenance_admission >"$LOG" 2>&1; then
+              python3 - "$LOG" <<'PY'
+          import pathlib,re,sys
+          log=pathlib.Path(sys.argv[1]).read_text(errors='replace')
+          names=re.findall(r'#\[test\]\s*fn\s+(\w+)\s*\(',pathlib.Path('crates/noerith-storage/tests/q03_maintenance_admission.rs').read_text())
+          for n in re.findall(r'^test (\w+) \.\.\. FAILED$',log,re.M):
+              if n not in names: continue
+              part=log.split('---- '+n+' stdout ----',1)[-1].split('\n---- ',1)[0].split('\nfailures:',1)[0]
+              line=re.search(r'crates/noerith-storage/tests/q03_maintenance_admission.rs:(\d+):\d+',part)
+              cat=next((x for x in ('IntegrityMismatch','DatabaseBusy','DatabaseLocked','CannotOpen','NotADatabase','CipherInactive','UnsupportedSchemaVersion','StoreMaintenanceBusy','InvalidQuery','ConstraintViolation','SystemIoFailure','Sqlite','NotFound','WouldBlock') if x in part),'OTHER')
+              print('MAINTENANCE_FAILURE_INDEX='+str(names.index(n))+':'+cat+':'+(line.group(1) if line else '0'))
+          PY
+              echo "MAINTENANCE_STRESS=FAIL_AT_$trial"
+              exit 1
+            fi
+          done
+          echo MAINTENANCE_STRESS=PASS_20
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
           git diff --quiet --exit-code
       - name: Clean private checkout
