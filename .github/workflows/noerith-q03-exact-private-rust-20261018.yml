@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: 49840291fa436761588de14b28421f21db57d7ed
+      TARGET_SHA: 7070aabd17eae39fac7168274d63b8dc4e975587
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -61,6 +61,7 @@ jobs:
           check maintenance-admission cargo test --locked -p noerith-storage --test q03_maintenance_admission
           check generation-startup cargo test --locked -p noerith-storage --test q03_generation_startup
           check restore-inspection cargo test --locked -p noerith-storage --test q03_restore_inspection
+          check portable-bound-restore cargo test --locked -p noerith-storage --test q03_authenticated_portable_restore
           check inherited-admission cargo test --locked -p noerith-storage --lib admission_drop_releases_lock_even_with_inherited_open_description
           check focused-routing cargo test --locked -p noerith-cognition --test executive
           check focused-allocation cargo test --locked -p noerith-cognition --test graph
