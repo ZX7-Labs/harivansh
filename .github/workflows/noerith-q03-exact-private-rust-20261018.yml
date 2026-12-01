@@ -18,6 +18,8 @@ jobs:
           persist-credentials: false
       - name: Verify source-free relay contract
         run: bash tests/test-noerith-relay-contract.sh
+      - name: Verify source-free formatter recipe contract
+        run: python3 scripts/noerith-format-recipe.py --self-test
       - name: Read-only ephemeral exact private checkout
         env:
           PRIVATE_READ_TOKEN: ${{ secrets.PRIVATE_READ_TOKEN }}
@@ -158,17 +160,13 @@ jobs:
           cargo fmt --all >"$LOGDIR/format-generation.log" 2>&1
           cargo fmt --manifest-path tools/q06-fixed-corpus-analyzer/Cargo.toml >>"$LOGDIR/format-generation.log" 2>&1
           git diff --binary HEAD -- >"$LOGDIR/rustfmt.patch"
-          # Export only authenticated AES-256-GCM ciphertext, encrypted to an
-          # ephemeral public recipient whose private key never enters CI.
-          # No plaintext private patch, source file or diagnostic is printed.
-          openssl cms -encrypt -aes-256-gcm -binary \
-            -in "$LOGDIR/rustfmt.patch" \
-            -out "$RUNNER_TEMP/noerith-format-feedback.cms" -outform DER \
-            "$GITHUB_WORKSPACE/certs/noerith-fmt-review-20261201.pem" >"$LOGDIR/format-encryption.log" 2>&1
-          test -s "$RUNNER_TEMP/noerith-format-feedback.cms"
-          echo "ENCRYPTED_FORMAT_FEEDBACK_BEGIN"
-          base64 -w76 "$RUNNER_TEMP/noerith-format-feedback.cms"
-          echo "ENCRYPTED_FORMAT_FEEDBACK_END"
+          # Only numeric copy-ranges and allowlisted whitespace/punctuation
+          # may appear outside source-private logs. Independently reconstruct
+          # from the same exact private SHA; never log formatted source bytes.
+          python3 "$GITHUB_WORKSPACE/scripts/noerith-format-recipe.py" \
+            --source-root "$ROOT" \
+            --file crates/noerith-model-local/src/model_execution.rs \
+            --expected-revision "$TARGET_SHA"
           git restore --source=HEAD --worktree .
           git diff --exit-code --quiet
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
