@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: 5a469cc22a5bd65232f815a7857c9fe491acd5c4
+      TARGET_SHA: abe43f1125464e7a92f1a7b0accfa4316e990a5e
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -64,6 +64,8 @@ jobs:
           check portable-bound-restore cargo test --locked -p noerith-storage --test q03_authenticated_portable_restore
           check portable-publication cargo test --locked -p noerith-storage --test q03_portable_publication
           check q03-db-blobs-issuer-model python3 -m unittest discover -s tools/research -p test_q03_bundle_issuance_reference.py -v
+          check q03-crypto-security python3 tools/verify_q03_issuer_dependency_security.py
+          check q03-crypto-security-mutants python3 -m unittest discover -s tools/tests -p test_verify_q03_issuer_dependency_security.py -v
           check q03-counter-boundary cargo test --locked -p noerith-storage --test q03_counter_boundary
           check q03-frontier-counters cargo test --locked -p noerith-storage --lib frontier::snapshot_tests
           check inherited-admission cargo test --locked -p noerith-storage --lib admission_drop_releases_lock_even_with_inherited_open_description
