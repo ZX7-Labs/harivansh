@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: 2d7c197e0bda0255e69bf39918fb4dba394165f4
+      TARGET_SHA: 6f32bec78c0f38c946855574bc15d05126c2c3f7
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -173,6 +173,12 @@ jobs:
           python3 "$GITHUB_WORKSPACE/scripts/noerith-format-recipe.py" \
             --source-root "$ROOT" \
             --file crates/noerith-model-local/src/model_execution.rs \
+            --expected-revision "$TARGET_SHA"
+          # Source-free formatter copy recipe for S04 Linux model custody.
+          # Only bounded indices and whitespace literals leave private logs.
+          python3 "$GITHUB_WORKSPACE/scripts/noerith-format-recipe.py" \
+            --source-root "$ROOT" \
+            --file crates/noerith-model-linux/src/signed_file_admission.rs \
             --expected-revision "$TARGET_SHA"
           git restore --source=HEAD --worktree .
           git diff --exit-code --quiet
