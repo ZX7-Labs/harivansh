@@ -155,6 +155,11 @@ jobs:
               if line and pathlib.Path(line.group(1)).is_file():
                   print('WORKSPACE_FAILURE='+line.group(1)+':'+line.group(2)+':'+cat)
           PY
+          # Independent S05 software grader mechanical/strict-input gates.
+          # All raw test details remain in encrypted source-private diagnostics.
+          check s05-software-grader-tests python3 -m unittest tools.tests.test_grade_software_test_outcomes tools.tests.test_run_software_test_outcome_protocol_calibration -v
+          check s05-software-grader-selftest python3 tools/grade_software_test_outcomes.py --self-test-only
+          check s05-software-grader-protocol python3 tools/run_software_test_outcome_protocol_calibration.py --self-test-only
           check import-mutation cargo test --locked -p noerith-storage --test q03_import_mutation -- --nocapture
           check database-keys cargo test --locked -p noerith-storage --test q03_database_key_separation -- --nocapture
           git diff --exit-code --quiet
