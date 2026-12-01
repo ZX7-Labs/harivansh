@@ -1,0 +1,52 @@
+name: NOERITH source-free Ed25519 dependency qualification
+on:
+  push:
+    branches: [build/noerith-q03-isolated-verification-20261018]
+    paths: [.github/workflows/noerith-sourcefree-ed25519-resolution.yml]
+permissions:
+  contents: read
+jobs:
+  generic-rustcrypto:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Source-free generic crypto dependency resolve and compile
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.98.1 --profile minimal --no-self-update >/dev/null 2>&1
+          ROOT="$RUNNER_TEMP/generic-rustcrypto"
+          mkdir -p "$ROOT/src"
+          cat >"$ROOT/Cargo.toml" <<'TOML'
+          [package]
+          name = "generic-ed25519-interop-check"
+          version = "0.0.1"
+          edition = "2024"
+          rust-version = "1.98.1"
+          [dependencies]
+          ed25519-dalek = { version = "=3.0.0", default-features = false }
+          sha2 = "=0.11.0"
+          TOML
+          cat >"$ROOT/src/main.rs" <<'RUST'
+          use ed25519_dalek::{Signature, VerifyingKey};
+          use sha2::{Digest, Sha256};
+          fn main() {
+              let pk = [0u8; 32];
+              let sig = Signature::from_bytes(&[0u8; 64]);
+              if let Ok(key) = VerifyingKey::from_bytes(&pk) {
+                  let _ = key.verify_strict(b"NOERITH-public-protocol-test-only", &sig);
+              }
+              assert_eq!(Sha256::digest(b"x").len(), 32);
+              println!("GENERIC_CRYPTO_COMPILE=PASS");
+          }
+          RUST
+          RUSTUP_TOOLCHAIN=1.98.1 cargo generate-lockfile --manifest-path "$ROOT/Cargo.toml" --quiet
+          RUSTUP_TOOLCHAIN=1.98.1 cargo build --locked --manifest-path "$ROOT/Cargo.toml" --quiet
+          echo "GENERIC_CARGO_LOCK_BEGIN"
+          base64 -w0 "$ROOT/Cargo.lock"
+          echo
+          echo "GENERIC_CARGO_LOCK_END"
+          echo "SOURCE_FREE_RESOLVE=PASS"
