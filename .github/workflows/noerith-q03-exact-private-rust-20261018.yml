@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: 6c82b6bc81ef787819f070590de94f8f916250c2
+      TARGET_SHA: c4dd067fef0e0731e94de61f57c03c27c4d584cc
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -76,6 +76,7 @@ jobs:
           check focused-routing cargo test --locked -p noerith-cognition --test executive
           check local-llama-text cargo test --locked -p noerith-model-local --lib model_execution::tests
           check local-unix-runtime cargo test --locked -p noerith-model-local --lib unix_runtime
+          check local-linux-kernel-peer cargo test --locked -p noerith-model-linux --lib linux_peer::tests
           check focused-allocation cargo test --locked -p noerith-cognition --test graph
           check generation-reference python3 tools/research/q03_generation_activation_reference.py
           check isolated-oci python3 tools/verify_isolated_std_crate.py crates/noerith-sandbox-oci
