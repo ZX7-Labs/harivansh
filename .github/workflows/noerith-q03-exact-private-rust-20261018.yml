@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: e2d0c04a5d45b102f2b8d8200a003e319368e8ea
+      TARGET_SHA: 010f60ac1b9913c34d25922532f8b620e7679f2b
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -72,6 +72,7 @@ jobs:
           check q03-frontier-counters cargo test --locked -p noerith-storage --lib frontier::snapshot_tests
           check inherited-admission cargo test --locked -p noerith-storage --lib admission_drop_releases_lock_even_with_inherited_open_description
           check focused-routing cargo test --locked -p noerith-cognition --test executive
+          check local-llama-text cargo test --locked -p noerith-cognition --lib model_execution::tests
           check focused-allocation cargo test --locked -p noerith-cognition --test graph
           check generation-reference python3 tools/research/q03_generation_activation_reference.py
           check isolated-oci python3 tools/verify_isolated_std_crate.py crates/noerith-sandbox-oci
