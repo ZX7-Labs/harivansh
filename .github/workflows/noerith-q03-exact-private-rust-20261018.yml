@@ -99,22 +99,6 @@ jobs:
           # cargo clippy --lib does not link the native library: real pinned
           # C++/GGML linkage remains an independent mandatory native gate.
           check s04-production-feature-clippy cargo clippy --locked -p noerith-model-linux --lib --features pinned-llama-fd -- -D warnings
-          # Never publish a compiler message, identifier, path, code excerpt
-          # or private diagnostics. Emit only fixed-grammar *public lint IDs*
-          # from the encrypted private diagnostic log, to unblock exact
-          # compile/lint repair without weakening the mandatory Clippy gate.
-          python3 - "$LOGDIR/s04-production-feature-clippy.log" <<'S04_LINT_CLASS_ONLY'
-          import pathlib, re, sys
-          private = pathlib.Path(sys.argv[1]).read_text(errors="replace")
-          lint_names = sorted(set(re.findall(r'\bclippy::([a-z][a-z0-9_]{0,63})\b', private)))
-          rustc_codes = sorted(set(re.findall(r'\berror\[(E[0-9]{4})\]', private)))
-          if lint_names:
-              print("S04_CLIPPY_LINT_CLASSES=" + ",".join(lint_names[:12]))
-          elif rustc_codes:
-              print("S04_RUSTC_ERROR_CODES=" + ",".join(rustc_codes[:12]))
-          else:
-              print("S04_CLIPPY_LINT_CLASSES=OTHER_ENCRYPTED")
-          S04_LINT_CLASS_ONLY
           check s04-native-cxx-fd env NOERITH_TEST_SANITIZERS=1 sh native/noerith_llama_fd/tests/run_fd_custody_test.sh
           check s04-signed-verity-fd-rust cargo test --locked -p noerith-model-linux --lib signed_
           check s04-pinned-header sh native/noerith_llama_fd/tests/check_pinned_header.sh
