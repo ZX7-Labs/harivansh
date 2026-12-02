@@ -102,6 +102,46 @@ jobs:
             echo "EXACT_s04-rust-native-feature-link=FAIL"
             status=1
           fi
+          # Strictly source-free failure classes; ALL raw compiler/source
+          # diagnostics remain only inside recipient-encrypted evidence.
+          # Do not emit linker commandlines, paths, symbols or private text.
+          python3 - "$LOGDIR/s04-pinned-header.log" <<'PY'
+          import pathlib, sys
+          data = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace")
+          if "NOERITH_PINNED_RUST_NATIVE_FEATURE_LINK=PASS" in data:
+              status = "RUST_NATIVE_LINK_PASS"
+          elif "NOERITH_RUST_NATIVE_LINK_RECIPE_SELF_TEST=PASS" not in data:
+              status = "LINK_RECIPE_OR_BOOTSTRAP"
+          elif "unreviewed system linker dependency" in data:
+              status = "UNREVIEWED_CMAKE_LINK_LIBRARY"
+          elif "direct shared object not in the audited archive set" in data:
+              status = "UNREVIEWED_CMAKE_SHARED_RUNTIME"
+          elif "missing pinned native llama.cpp/GGML libraries" in data:
+              status = "PINNED_ARCHIVE_LAYOUT"
+          elif "archive is outside the exact pinned CMake build" in data:
+              status = "ARCHIVE_CUSTODY_DENIED"
+          elif "No such file or directory" in data:
+              status = "FILE_OR_TOOLCHAIN_MISSING"
+          elif "undefined reference" in data:
+              status = "NATIVE_UNRESOLVED_SYMBOLS"
+          elif "recompile with -fPIC" in data or "relocation R_X86_64" in data:
+              status = "NATIVE_STATIC_PIC"
+          elif "multiple definition" in data:
+              status = "DUPLICATE_LINK_SYMBOL"
+          elif "linking with" in data and "failed" in data:
+              status = "RUST_NATIVE_LINKER_FAILED"
+          elif "error[E" in data:
+              status = "RUST_COMPILATION_ERROR"
+          elif "test result: FAILED" in data:
+              status = "RUST_NATIVE_TEST_FAILED"
+          elif "unqualified Linux Rust ELF host target" in data:
+              status = "UNQUALIFIED_TARGET_DENIED"
+          elif "Traceback (most recent call last)" in data:
+              status = "HARNESS_EXCEPTION_OTHER"
+          else:
+              status = "UNKNOWN_CIPHERTEXT_ONLY"
+          print("S04_NATIVE_LINK_CLASS=" + status)
+          PY
           check focused-allocation cargo test --locked -p noerith-cognition --test graph
           check generation-reference python3 tools/research/q03_generation_activation_reference.py
           check isolated-oci python3 tools/verify_isolated_std_crate.py crates/noerith-sandbox-oci
