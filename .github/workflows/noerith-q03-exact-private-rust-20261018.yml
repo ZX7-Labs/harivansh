@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: 4082119477876e7721077beb31efb88405f2ee79
+      TARGET_SHA: 782fe53d676cba67a57e22a79dc84b13471478d5
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -92,6 +92,14 @@ jobs:
             echo "EXACT_s04-pinned-static-link=PASS"
           else
             echo "EXACT_s04-pinned-static-link=FAIL"
+            status=1
+          fi
+          # The C++ link smoke does not prove Rust production-feature native
+          # FFI linking. Require the same exact pinned archive to link to Rust.
+          if grep -Fqx 'NOERITH_PINNED_RUST_NATIVE_FEATURE_LINK=PASS' "$LOGDIR/s04-pinned-header.log"; then
+            echo "EXACT_s04-rust-native-feature-link=PASS"
+          else
+            echo "EXACT_s04-rust-native-feature-link=FAIL"
             status=1
           fi
           check focused-allocation cargo test --locked -p noerith-cognition --test graph
