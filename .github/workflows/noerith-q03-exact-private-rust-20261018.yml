@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: 83952bd4e93d7fb08b0b87a9b52548cc6480a146
+      TARGET_SHA: 260e09f9a118f4881d9782e9ae9e758d9189d248
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -70,6 +70,9 @@ jobs:
           git restore --source=HEAD --worktree -- crates/noerith-sandbox-oci/src/lib.rs crates/noerith-sandbox-oci/src/runtime_boundary_tests.rs
           git diff --exit-code --quiet
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          # Offline, exact checkout source-custody tests: no upstream download,
+          # model bytes, installed binaries or raw diagnostics exported.
+          check source-custody-python python3 -m unittest tools.tests.test_noerith_source_custody -v
           check focused-effect-bridge cargo test --locked -p noerith-effects --test s03_s04_observed_work_bridge
           check ledger-bound-graph cargo test --locked -p noerith-broker --test s03_s04_ledger_bound_graph
           check dependency-boundary python3 tools/verify_dependency_boundaries.py
