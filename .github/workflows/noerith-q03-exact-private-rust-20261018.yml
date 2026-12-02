@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: a3b8c1cdf0c717757b86ef9630fc92eb8bb7ed90
+      TARGET_SHA: 80be1f57269365ea1249fe030da7d4d780f63da6
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -80,6 +80,15 @@ jobs:
           check s04-native-cxx-fd env NOERITH_TEST_SANITIZERS=1 sh native/noerith_llama_fd/tests/run_fd_custody_test.sh
           check s04-signed-verity-fd-rust cargo test --locked -p noerith-model-linux --lib signed_
           check s04-pinned-header sh native/noerith_llama_fd/tests/check_pinned_header.sh
+
+          # Source-free PASS is emitted only if a real executable linked
+          # against exact pinned llama.cpp/GGML and actually ran.
+          if grep -Fqx 'NOERITH_PINNED_STATIC_LINK=PASS' "$LOGDIR/s04-pinned-header.log"; then
+            echo "EXACT_s04-pinned-static-link=PASS"
+          else
+            echo "EXACT_s04-pinned-static-link=FAIL"
+            status=1
+          fi
           check focused-allocation cargo test --locked -p noerith-cognition --test graph
           check generation-reference python3 tools/research/q03_generation_activation_reference.py
           check isolated-oci python3 tools/verify_isolated_std_crate.py crates/noerith-sandbox-oci
