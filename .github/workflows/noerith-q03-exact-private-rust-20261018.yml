@@ -150,6 +150,33 @@ jobs:
               status = "UNKNOWN_CIPHERTEXT_ONLY"
           print("S04_NATIVE_LINK_CLASS=" + status)
           PY
+          # Only fixed-category classifier: plaintext private test output is
+          # NEVER exported. This isolates whether the mandatory real GGUF
+          # completed-answer case failed due to EOS, deadline, trust or a
+          # structural native failure, without weakening the test itself.
+          python3 - "$LOGDIR/s04-pinned-header.log" <<'PY'
+          import pathlib, sys
+          data = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace")
+          owned_marker = "real signed original-FD GGUF must produce a finished, non-partial text turn"
+          if owned_marker not in data:
+              classification = "OTHER_OR_NOT_REACHED"
+          else:
+              classification = "OTHER_TEST_REJECTION"
+              for phrase, code in (
+                  ("IncompleteGeneration", "NO_EOG_WITHIN_CAP"),
+                  ("DeadlineExceeded", "DEADLINE"),
+                  ("RuntimeTrustChanged", "CURRENT_ISSUER_OR_FD_CHANGED"),
+                  ("RuntimeTrustUnverified", "RUNTIME_TRUST_DENIED"),
+                  ("SelectedModelMismatch", "MODEL_ROUTE_MISMATCH"),
+                  ("InvalidLimits", "LIMITS_DENIED"),
+                  ("Protocol", "OUTPUT_PROTOCOL_DENIED"),
+                  ("Cancelled", "CANCELLED"),
+              ):
+                  if phrase in data[data.index(owned_marker):data.index(owned_marker)+400]:
+                      classification = code
+                      break
+          print("S04_REAL_GGUF_COMPLETE_TEXT_CLASS=" + classification)
+          PY
           check focused-allocation cargo test --locked -p noerith-cognition --test graph
           check generation-reference python3 tools/research/q03_generation_activation_reference.py
           check isolated-oci python3 tools/verify_isolated_std_crate.py crates/noerith-sandbox-oci
