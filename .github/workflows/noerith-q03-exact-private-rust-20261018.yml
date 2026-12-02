@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: 1fe69bd521645d53894803d86833af071cf94f4d
+      TARGET_SHA: a3b8c1cdf0c717757b86ef9630fc92eb8bb7ed90
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -78,6 +78,7 @@ jobs:
           check local-unix-runtime cargo test --locked -p noerith-model-local --lib unix_runtime
           check local-linux-kernel-peer cargo test --locked -p noerith-model-linux --lib linux_peer::tests
           check s04-native-cxx-fd env NOERITH_TEST_SANITIZERS=1 sh native/noerith_llama_fd/tests/run_fd_custody_test.sh
+          check s04-signed-verity-fd-rust cargo test --locked -p noerith-model-linux --lib signed_
           check s04-pinned-header sh native/noerith_llama_fd/tests/check_pinned_header.sh
           check focused-allocation cargo test --locked -p noerith-cognition --test graph
           check generation-reference python3 tools/research/q03_generation_activation_reference.py
