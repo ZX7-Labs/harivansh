@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: a1c3dec76d5bb85e1e56efa17a74aaaa5dc1db75
+      TARGET_SHA: 10ce4c9da827d2a86a233213bfcaf1499b6e8326
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -185,6 +185,14 @@ jobs:
           python3 "$GITHUB_WORKSPACE/scripts/noerith-format-recipe.py" \
             --source-root "$ROOT" \
             --file crates/noerith-model-local/src/model_execution.rs \
+            --expected-revision "$TARGET_SHA"
+          python3 "$GITHUB_WORKSPACE/scripts/noerith-format-recipe.py" \
+            --source-root "$ROOT" \
+            --file crates/noerith-model-linux/src/loaded_single_file.rs \
+            --expected-revision "$TARGET_SHA"
+          python3 "$GITHUB_WORKSPACE/scripts/noerith-format-recipe.py" \
+            --source-root "$ROOT" \
+            --file crates/noerith-model-linux/src/signed_file_admission.rs \
             --expected-revision "$TARGET_SHA"
           git restore --source=HEAD --worktree .
           git diff --exit-code --quiet
