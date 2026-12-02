@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: 91477545f76fcd60bb8435bae2aefba7acba4beb
+      TARGET_SHA: 83952bd4e93d7fb08b0b87a9b52548cc6480a146
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -56,6 +56,20 @@ jobs:
               status=1
             fi
           }
+          # Early source-free isolated-Rustfmt diagnostics, BEFORE expensive
+          # native/model gates. Only copy-ranges/hashes leave the private
+          # checkout; discard formatted working-tree bytes before executing.
+          if rustfmt --edition 2024 crates/noerith-sandbox-oci/src/lib.rs crates/noerith-sandbox-oci/src/runtime_boundary_tests.rs >"$LOGDIR/isolated-format-generation.log" 2>&1; then
+            for file in crates/noerith-sandbox-oci/src/lib.rs crates/noerith-sandbox-oci/src/runtime_boundary_tests.rs; do
+              python3 "$GITHUB_WORKSPACE/scripts/noerith-format-recipe.py" \
+                --source-root "$ROOT" --file "$file" --expected-revision "$TARGET_SHA"
+            done
+          else
+            echo "ISOLATED_FORMAT_RECIPE=UNAVAILABLE"
+          fi
+          git restore --source=HEAD --worktree -- crates/noerith-sandbox-oci/src/lib.rs crates/noerith-sandbox-oci/src/runtime_boundary_tests.rs
+          git diff --exit-code --quiet
+          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
           check focused-effect-bridge cargo test --locked -p noerith-effects --test s03_s04_observed_work_bridge
           check ledger-bound-graph cargo test --locked -p noerith-broker --test s03_s04_ledger_bound_graph
           check dependency-boundary python3 tools/verify_dependency_boundaries.py
