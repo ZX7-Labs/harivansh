@@ -122,12 +122,20 @@ jobs:
               status = "ARCHIVE_CUSTODY_DENIED"
           elif "No such file or directory" in data:
               status = "FILE_OR_TOOLCHAIN_MISSING"
-          elif "undefined reference" in data:
+          elif "cannot find -lnoerith_llama_fd" in data or "could not find native static library `noerith_llama_fd`" in data:
+              status = "RUST_NATIVE_FD_ARCHIVE_MISSING"
+          elif "undefined symbol:" in data or "undefined reference" in data or "unresolved external symbol" in data:
               status = "NATIVE_UNRESOLVED_SYMBOLS"
-          elif "recompile with -fPIC" in data or "relocation R_X86_64" in data:
+          elif "recompile with -fPIC" in data or "relocation R_X86_64" in data or "relocation R_AARCH64" in data:
               status = "NATIVE_STATIC_PIC"
-          elif "multiple definition" in data:
+          elif "multiple definition" in data or "duplicate symbol:" in data:
               status = "DUPLICATE_LINK_SYMBOL"
+          elif "cannot find -l" in data:
+              status = "NATIVE_SYSTEM_LINK_LIBRARY_MISSING"
+          elif "file format not recognized" in data or "is incompatible with" in data:
+              status = "NATIVE_OBJECT_FORMAT_MISMATCH"
+          elif "unrecognized command-line option" in data or "unrecognized option" in data:
+              status = "NATIVE_LINKER_UNSUPPORTED_OPTION"
           elif "linking with" in data and "failed" in data:
               status = "RUST_NATIVE_LINKER_FAILED"
           elif "error[E" in data:
