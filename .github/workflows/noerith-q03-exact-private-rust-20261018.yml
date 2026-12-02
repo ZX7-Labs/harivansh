@@ -77,6 +77,11 @@ jobs:
           check local-llama-text cargo test --locked -p noerith-model-local --lib model_execution::tests
           check local-unix-runtime cargo test --locked -p noerith-model-local --lib unix_runtime
           check local-linux-kernel-peer cargo test --locked -p noerith-model-linux --lib linux_peer::tests
+          # Unlike cfg(test) protocol fixtures, this checks the opt-in
+          # production compilation path without needing a test-only fake C ABI.
+          # cargo clippy --lib does not link the native library: real pinned
+          # C++/GGML linkage remains an independent mandatory native gate.
+          check s04-production-feature-clippy cargo clippy --locked -p noerith-model-linux --lib --features pinned-llama-fd -- -D warnings
           check s04-native-cxx-fd env NOERITH_TEST_SANITIZERS=1 sh native/noerith_llama_fd/tests/run_fd_custody_test.sh
           check s04-signed-verity-fd-rust cargo test --locked -p noerith-model-linux --lib signed_
           check s04-pinned-header sh native/noerith_llama_fd/tests/check_pinned_header.sh
