@@ -106,8 +106,8 @@ jobs:
           python3 - "$LOGDIR/s04-production-feature-clippy.log" <<'S04_LINT_CLASS_ONLY'
           import pathlib, re, sys
           private = pathlib.Path(sys.argv[1]).read_text(errors="replace")
-          lint_names = sorted(set(re.findall(r'\\bclippy::([a-z][a-z0-9_]{0,63})\\b', private)))
-          rustc_codes = sorted(set(re.findall(r'\\berror\\[(E[0-9]{4})\\]', private)))
+          lint_names = sorted(set(re.findall(r'\bclippy::([a-z][a-z0-9_]{0,63})\b', private)))
+          rustc_codes = sorted(set(re.findall(r'\berror\[(E[0-9]{4})\]', private)))
           if lint_names:
               print("S04_CLIPPY_LINT_CLASSES=" + ",".join(lint_names[:12]))
           elif rustc_codes:
