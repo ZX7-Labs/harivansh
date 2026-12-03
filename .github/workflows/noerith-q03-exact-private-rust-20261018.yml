@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: 92e3f4a46a1a4f173e693ba46a433e24d8ce919a
+      TARGET_SHA: f876f27a8e9396f0c30549a8ceda2f353938c1e5
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -189,6 +189,27 @@ jobs:
             exit 1
           fi
           echo "SOURCE_PRIVATE_NATIVE_TEST_COMPILE=PASS"
+          # Run the NEW exact SQLCipher crash/replay integration before the
+          # expensive pinned GGUF link and the unchanged inherited 40 gates.
+          # No private source or plaintext failure logs leave this workspace.
+          if ! cargo test --locked -p noerith-storage --test s03_user_turn_delivery >"$LOGDIR/user-turn-focused-preflight.log" 2>&1; then
+            echo "SOURCE_PRIVATE_USER_TURN_FOCUSED=FAIL"
+            python3 - "$LOGDIR/user-turn-focused-preflight.log" <<'PY'
+          import hashlib, pathlib, re, sys
+          data=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          matches=re.findall(r"(?m)^test\s+([A-Za-z0-9_:]+)\s+\.\.\.\s+FAILED\s*$",data)
+          for test in matches[:8]:
+              print("USER_TURN_FAILED_TEST_SHA256_16="+hashlib.sha256(test.encode()).hexdigest()[:16])
+          for code in sorted(set(re.findall(r"\berror\[(E[0-9]{4})\]",data)))[:8]:
+              print("USER_TURN_COMPILER_CODE="+code)
+          print("USER_TURN_FAILURE_CLASS="+(
+              "RUST_COMPILER" if "error[E" in data else
+              "TEST_ASSERTION" if "test result: FAILED" in data else "UNKNOWN"
+          ))
+          PY
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_USER_TURN_FOCUSED=PASS"
           # Offline, exact checkout source-custody tests: no upstream download,
           # model bytes, installed binaries or raw diagnostics exported.
           check source-custody-python python3 -m unittest tools.tests.test_noerith_source_custody -v
