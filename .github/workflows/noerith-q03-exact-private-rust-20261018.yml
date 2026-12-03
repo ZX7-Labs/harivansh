@@ -88,6 +88,59 @@ jobs:
             exit 1
           fi
           echo "SOURCE_PRIVATE_PREFLIGHT_FORMAT=PASS"
+          # A native production-feature compile failure makes the entire 40-gate
+          # revision ineligible for admission. Diagnose BEFORE expensive C++
+          # and whole-workspace execution, preserving all original gates.
+          # Rust compiler diagnostics never leave encrypted source-private
+          # logs. Only allowlisted error-code and private repo-relative
+          # file/line metadata leave the runner; no message, source, symbol,
+          # token, command line, secret or raw compiler stderr.
+          if ! cargo clippy --locked -p noerith-model-linux --lib --features pinned-llama-fd --message-format=json -- -D warnings >"$LOGDIR/source-private-native-preflight.jsonl" 2>&1; then
+            echo "SOURCE_PRIVATE_NATIVE_PRODUCTION=FAIL"
+            python3 - "$LOGDIR/source-private-native-preflight.jsonl" <<'PY'
+          import json, pathlib, re, sys
+          allowed = {
+              "crates/noerith-model-linux/src/owner_terminal.rs",
+              "crates/noerith-model-linux/src/lib.rs",
+              "crates/noerith-model-linux/src/signed_file_admission.rs",
+              "crates/noerith-model-linux/src/unix_text_output.rs",
+              "crates/noerith-model-linux/src/loaded_single_file.rs",
+              "crates/noerith-model-local/src/model_execution.rs",
+          }
+          seen = set()
+          for row in pathlib.Path(sys.argv[1]).read_text(errors="replace").splitlines():
+              try:
+                  event = json.loads(row)
+              except json.JSONDecodeError:
+                  continue
+              if event.get("reason") != "compiler-message":
+                  continue
+              item = event.get("message", {})
+              if item.get("level") != "error":
+                  continue
+              code_value = item.get("code") or {}
+              code = code_value.get("code", "") if isinstance(code_value, dict) else ""
+              if not re.fullmatch(r"(?:E[0-9]{4}|clippy::[a-z_0-9]+)", code):
+                  code = "UNCLASSIFIED"
+              for span in item.get("spans") or []:
+                  if not span.get("is_primary"):
+                      continue
+                  path = span.get("file_name", "")
+                  line = span.get("line_start", 0)
+                  if path in allowed and isinstance(line, int) and 1 <= line <= 10000:
+                      witness = (code, path, line)
+                      if witness not in seen:
+                          print("SOURCE_PRIVATE_NATIVE_DIAG=" + code + "@" + path + ":" + str(line))
+                          seen.add(witness)
+                      break
+              if len(seen) >= 16:
+                  break
+          if not seen:
+              print("SOURCE_PRIVATE_NATIVE_DIAG=UNCLASSIFIED")
+          PY
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_NATIVE_PRODUCTION=PASS"
           # Offline, exact checkout source-custody tests: no upstream download,
           # model bytes, installed binaries or raw diagnostics exported.
           check source-custody-python python3 -m unittest tools.tests.test_noerith_source_custody -v
