@@ -169,7 +169,7 @@ jobs:
           # Source-free fingerprint of exact failed Rust test IDs. Test names
           # and panic text never leave the confidential encrypted log.
           import hashlib, re
-          failures = re.findall(r"(?m)^test\\s+(\\S+)\\s+\\.\\.\\.\\s+FAILED\\s*$", data)
+          failures = re.findall(r"(?m)^test\s+(\S+)\s+\.\.\.\s+FAILED\s*$", data)
           print("S04_NATIVE_FAILED_TEST_COUNT=" + str(len(failures)))
           for name in failures[:8]:
               print("S04_NATIVE_FAILED_TEST_SHA256_16=" + hashlib.sha256(name.encode()).hexdigest()[:16])
