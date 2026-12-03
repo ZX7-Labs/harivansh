@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: c7c54307dc5d9df6960238944ae439e34a63d482
+      TARGET_SHA: 6d764994ef42b616456acda76e2649f589229e9c
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -70,6 +70,24 @@ jobs:
           git restore --source=HEAD --worktree -- crates/noerith-sandbox-oci/src/lib.rs crates/noerith-sandbox-oci/src/runtime_boundary_tests.rs
           git diff --exit-code --quiet
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          # Cheap exact pinned-toolchain gate BEFORE real GGUF C++/Rust,
+          # workspace build, provider work and all inherited security suites.
+          # A formatting failure is not eligible for full qualification; the
+          # successful path still executes every existing EXACT_* gate below.
+          # Private formatter diagnostics stay encrypted; only authenticated
+          # source-free recipes are emitted for the two changed work owners.
+          if ! cargo fmt --all -- --check >"$LOGDIR/preflight-format.log" 2>&1; then
+            echo "SOURCE_PRIVATE_PREFLIGHT_FORMAT=FAIL"
+            cargo fmt --all >"$LOGDIR/preflight-format-generation.log" 2>&1
+            for file in crates/noerith-storage/src/work.rs crates/noerith-storage/tests/s03_durable.rs; do
+              python3 "$GITHUB_WORKSPACE/scripts/noerith-format-recipe.py" \
+                --source-root "$ROOT" --file "$file" --expected-revision "$TARGET_SHA"
+            done
+            git restore --source=HEAD --worktree .
+            git diff --exit-code --quiet
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_PREFLIGHT_FORMAT=PASS"
           # Offline, exact checkout source-custody tests: no upstream download,
           # model bytes, installed binaries or raw diagnostics exported.
           check source-custody-python python3 -m unittest tools.tests.test_noerith_source_custody -v
