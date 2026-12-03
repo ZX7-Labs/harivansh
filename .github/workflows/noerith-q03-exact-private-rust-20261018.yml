@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: 44c5bf16e1112452be1a982ebac54f100abc5c71
+      TARGET_SHA: bad704affa3c3d77b5852e0dc2225f89e1397b14
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -79,7 +79,7 @@ jobs:
           if ! cargo fmt --all -- --check >"$LOGDIR/preflight-format.log" 2>&1; then
             echo "SOURCE_PRIVATE_PREFLIGHT_FORMAT=FAIL"
             cargo fmt --all >"$LOGDIR/preflight-format-generation.log" 2>&1
-            for file in crates/noerith-storage/src/work.rs crates/noerith-storage/src/user_turn_journal.rs crates/noerith-storage/src/opened_text_file.rs crates/noerith-storage/tests/s02_opened_text_file.rs crates/noerith-storage/src/lib.rs crates/noerith-storage/tests/s03_user_turn_delivery.rs crates/noerith-model-linux/src/signed_file_admission.rs crates/noerith-model-linux/src/unix_text_output.rs crates/noerith-model-linux/src/owner_session.rs crates/noerith-model-linux/src/owner_terminal.rs crates/noerith-model-linux/src/lib.rs; do
+            for file in crates/noerith-storage/src/work.rs crates/noerith-storage/src/user_turn_journal.rs crates/noerith-storage/src/opened_text_file.rs crates/noerith-storage/tests/s02_opened_text_file.rs crates/noerith-storage/src/lib.rs crates/noerith-storage/tests/s03_user_turn_delivery.rs crates/noerith-model-linux/src/signed_file_admission.rs crates/noerith-model-linux/src/unix_text_output.rs crates/noerith-model-linux/src/owner_session.rs crates/noerith-model-linux/src/owner_terminal.rs crates/noerith-model-linux/src/lib.rs crates/noerith-broker/src/local_note_provider.rs crates/noerith-broker/src/lib.rs crates/noerith-broker/tests/s03_local_note_provider.rs crates/noerith-broker/tests/s03_controlled_release.rs; do
               python3 "$GITHUB_WORKSPACE/scripts/noerith-format-recipe.py" \
                 --source-root "$ROOT" --file "$file" --expected-revision "$TARGET_SHA"
             done
@@ -237,6 +237,27 @@ jobs:
             exit 1
           fi
           echo "SOURCE_PRIVATE_ORIGINAL_FILE_FOCUSED=PASS"
+          # NEW real local consequential provider: SQLCipher commit, fresh
+          # independent readback, receipt and no-effect/ambiguous adversaries.
+          if ! cargo test --locked -p noerith-broker --test s03_local_note_provider >"$LOGDIR/local-provider-focused.log" 2>&1 || ! cargo test --locked -p noerith-broker --test s03_controlled_release s03_actual_broker_dispatch_commits_real_local_note >"$LOGDIR/local-broker-focused.log" 2>&1; then
+            echo "SOURCE_PRIVATE_LOCAL_PROVIDER_FOCUSED=FAIL"
+            python3 - "$LOGDIR/local-provider-focused.log" "$LOGDIR/local-broker-focused.log" <<'PY'
+          import hashlib,pathlib,re,sys
+          data="\n".join(pathlib.Path(p).read_text(errors="replace") for p in sys.argv[1:] if pathlib.Path(p).exists())
+          for test in re.findall(r"(?m)^test\s+([A-Za-z0-9_:]+)\s+\.\.\.\s+FAILED\s*$",data)[:8]:
+              print("LOCAL_PROVIDER_FAILED_TEST_SHA256_16="+hashlib.sha256(test.encode()).hexdigest()[:16])
+          for code in sorted(set(re.findall(r"\berror\[(E[0-9]{4})\]",data)))[:8]:
+              print("LOCAL_PROVIDER_COMPILER_CODE="+code)
+          for path,line in sorted(set(re.findall(r"(?m)^\s*-->\s+(crates/noerith-broker/[^:\s]+):(\d+)",data)))[:8]:
+              print("LOCAL_PROVIDER_COMPILER_PATH="+path+":"+line)
+          print("LOCAL_PROVIDER_FAILURE_CLASS="+(
+              "RUST_COMPILER" if "error[E" in data else
+              "TEST_ASSERTION" if "test result: FAILED" in data else "UNKNOWN"
+          ))
+          PY
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_LOCAL_PROVIDER_FOCUSED=PASS"
           # Offline, exact checkout source-custody tests: no upstream download,
           # model bytes, installed binaries or raw diagnostics exported.
           check source-custody-python python3 -m unittest tools.tests.test_noerith_source_custody -v
