@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: f876f27a8e9396f0c30549a8ceda2f353938c1e5
+      TARGET_SHA: a77bda365c8a223c5ac857be4f8555d7c703965f
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -79,7 +79,7 @@ jobs:
           if ! cargo fmt --all -- --check >"$LOGDIR/preflight-format.log" 2>&1; then
             echo "SOURCE_PRIVATE_PREFLIGHT_FORMAT=FAIL"
             cargo fmt --all >"$LOGDIR/preflight-format-generation.log" 2>&1
-            for file in crates/noerith-storage/src/work.rs crates/noerith-storage/tests/s03_user_turn_delivery.rs crates/noerith-model-linux/src/signed_file_admission.rs crates/noerith-model-linux/src/owner_terminal.rs crates/noerith-model-linux/src/lib.rs; do
+            for file in crates/noerith-storage/src/work.rs crates/noerith-storage/src/user_turn_journal.rs crates/noerith-storage/src/lib.rs crates/noerith-storage/tests/s03_user_turn_delivery.rs crates/noerith-model-linux/src/signed_file_admission.rs crates/noerith-model-linux/src/owner_terminal.rs crates/noerith-model-linux/src/lib.rs; do
               python3 "$GITHUB_WORKSPACE/scripts/noerith-format-recipe.py" \
                 --source-root "$ROOT" --file "$file" --expected-revision "$TARGET_SHA"
             done
@@ -88,6 +88,13 @@ jobs:
             exit 1
           fi
           echo "SOURCE_PRIVATE_PREFLIGHT_FORMAT=PASS"
+          # Reject forbidden legacy effect-runtime imports before building
+          # the large native library. Never relax the original security gate.
+          if ! python3 tools/verify_dependency_boundaries.py >"$LOGDIR/early-dependency-boundary.log" 2>&1; then
+            echo "SOURCE_PRIVATE_DEPENDENCY_BOUNDARY=FAIL"
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_DEPENDENCY_BOUNDARY=PASS"
           # A native production-feature compile failure makes the entire 40-gate
           # revision ineligible for admission. Diagnose BEFORE expensive C++
           # and whole-workspace execution, preserving all original gates.
