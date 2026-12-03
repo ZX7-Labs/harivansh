@@ -79,7 +79,7 @@ jobs:
           if ! cargo fmt --all -- --check >"$LOGDIR/preflight-format.log" 2>&1; then
             echo "SOURCE_PRIVATE_PREFLIGHT_FORMAT=FAIL"
             cargo fmt --all >"$LOGDIR/preflight-format-generation.log" 2>&1
-            for file in crates/noerith-model-linux/src/owner_terminal.rs crates/noerith-model-linux/src/signed_file_admission.rs crates/noerith-model-linux/src/lib.rs; do
+            for file in crates/noerith-model-linux/src/owner_terminal.rs crates/noerith-model-linux/src/signed_file_admission.rs crates/noerith-model-linux/src/lib.rs crates/noerith-storage/src/work.rs crates/noerith-storage/tests/s03_durable.rs; do
               python3 "$GITHUB_WORKSPACE/scripts/noerith-format-recipe.py" \
                 --source-root "$ROOT" --file "$file" --expected-revision "$TARGET_SHA"
             done
