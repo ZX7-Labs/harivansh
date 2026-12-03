@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: fb79e5edf6f5f0d40dae096d1a8453b0a1352553
+      TARGET_SHA: dcd19487c322e9ca67e014326c4f3be508a76c89
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -79,7 +79,7 @@ jobs:
           if ! cargo fmt --all -- --check >"$LOGDIR/preflight-format.log" 2>&1; then
             echo "SOURCE_PRIVATE_PREFLIGHT_FORMAT=FAIL"
             cargo fmt --all >"$LOGDIR/preflight-format-generation.log" 2>&1
-            for file in crates/noerith-storage/src/work.rs crates/noerith-storage/src/user_turn_journal.rs crates/noerith-storage/src/lib.rs crates/noerith-storage/tests/s03_user_turn_delivery.rs crates/noerith-model-linux/src/signed_file_admission.rs crates/noerith-model-linux/src/owner_terminal.rs crates/noerith-model-linux/src/lib.rs; do
+            for file in crates/noerith-storage/src/work.rs crates/noerith-storage/src/user_turn_journal.rs crates/noerith-storage/src/lib.rs crates/noerith-storage/tests/s03_user_turn_delivery.rs crates/noerith-model-linux/src/signed_file_admission.rs crates/noerith-model-linux/src/unix_text_output.rs crates/noerith-model-linux/src/owner_terminal.rs crates/noerith-model-linux/src/lib.rs; do
               python3 "$GITHUB_WORKSPACE/scripts/noerith-format-recipe.py" \
                 --source-root "$ROOT" --file "$file" --expected-revision "$TARGET_SHA"
             done
