@@ -166,6 +166,13 @@ jobs:
           else:
               status = "UNKNOWN_CIPHERTEXT_ONLY"
           print("S04_NATIVE_LINK_CLASS=" + status)
+          # Source-free fingerprint of exact failed Rust test IDs. Test names
+          # and panic text never leave the confidential encrypted log.
+          import hashlib, re
+          failures = re.findall(r"(?m)^test\\s+(\\S+)\\s+\\.\\.\\.\\s+FAILED\\s*$", data)
+          print("S04_NATIVE_FAILED_TEST_COUNT=" + str(len(failures)))
+          for name in failures[:8]:
+              print("S04_NATIVE_FAILED_TEST_SHA256_16=" + hashlib.sha256(name.encode()).hexdigest()[:16])
           PY
           # Only fixed-category classifier: plaintext private test output is
           # NEVER exported. This isolates whether the mandatory real GGUF
@@ -298,6 +305,14 @@ jobs:
           python3 "$GITHUB_WORKSPACE/scripts/noerith-format-recipe.py" \
             --source-root "$ROOT" \
             --file crates/noerith-model-linux/src/signed_file_admission.rs \
+            --expected-revision "$TARGET_SHA"
+          python3 "$GITHUB_WORKSPACE/scripts/noerith-format-recipe.py" \
+            --source-root "$ROOT" \
+            --file crates/noerith-model-linux/src/unix_text_output.rs \
+            --expected-revision "$TARGET_SHA"
+          python3 "$GITHUB_WORKSPACE/scripts/noerith-format-recipe.py" \
+            --source-root "$ROOT" \
+            --file crates/noerith-model-linux/src/owner_terminal.rs \
             --expected-revision "$TARGET_SHA"
           git restore --source=HEAD --worktree .
           git diff --exit-code --quiet
