@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: a45a98405c97e53231440b0d5486a254e65d3e07
+      TARGET_SHA: f85cb5534c57b3c98781c31c6a884b1fa323d49d
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -141,6 +141,54 @@ jobs:
             exit 1
           fi
           echo "SOURCE_PRIVATE_NATIVE_PRODUCTION=PASS"
+          # Feature-gated Rust TEST targets must also typecheck before the
+          # expensive native C++/GGUF link run. This is an additional cheap
+          # precondition; all inherited 40 protected gates still execute on
+          # a successful candidate. Raw compiler messages remain encrypted.
+          if ! cargo check --locked -p noerith-model-linux --all-targets --features pinned-llama-fd --message-format=json >"$LOGDIR/source-private-native-tests-preflight.jsonl" 2>&1; then
+            echo "SOURCE_PRIVATE_NATIVE_TEST_COMPILE=FAIL"
+            python3 - "$LOGDIR/source-private-native-tests-preflight.jsonl" <<'PY'
+          import json, pathlib, re, sys
+          allowed = {
+              "crates/noerith-model-linux/src/owner_terminal.rs",
+              "crates/noerith-model-linux/src/lib.rs",
+              "crates/noerith-model-linux/src/signed_file_admission.rs",
+              "crates/noerith-model-linux/src/unix_text_output.rs",
+              "crates/noerith-model-linux/src/loaded_single_file.rs",
+              "crates/noerith-model-local/src/model_execution.rs",
+          }
+          seen = set()
+          for row in pathlib.Path(sys.argv[1]).read_text(errors="replace").splitlines():
+              try:
+                  event = json.loads(row)
+              except json.JSONDecodeError:
+                  continue
+              if event.get("reason") != "compiler-message":
+                  continue
+              item = event.get("message", {})
+              if item.get("level") != "error":
+                  continue
+              value = item.get("code") or {}
+              code = value.get("code", "") if isinstance(value, dict) else ""
+              if not re.fullmatch(r"E[0-9]{4}", code):
+                  code = "UNCLASSIFIED"
+              for span in item.get("spans") or []:
+                  path = span.get("file_name", "")
+                  line = span.get("line_start", 0)
+                  if span.get("is_primary") and path in allowed and isinstance(line, int) and 1 <= line <= 10000:
+                      witness = (code, path, line)
+                      if witness not in seen:
+                          print("SOURCE_PRIVATE_NATIVE_TEST_DIAG=" + code + "@" + path + ":" + str(line))
+                          seen.add(witness)
+                      break
+              if len(seen) >= 16:
+                  break
+          if not seen:
+              print("SOURCE_PRIVATE_NATIVE_TEST_DIAG=UNCLASSIFIED")
+          PY
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_NATIVE_TEST_COMPILE=PASS"
           # Offline, exact checkout source-custody tests: no upstream download,
           # model bytes, installed binaries or raw diagnostics exported.
           check source-custody-python python3 -m unittest tools.tests.test_noerith_source_custody -v
