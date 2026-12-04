@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: 130d8cac509f5835004be5c3523d3603eeb4bda6
+      TARGET_SHA: b369255b6a23cc0c337e1936ea4016c920dabc64
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -95,6 +95,26 @@ jobs:
             exit 1
           fi
           echo "SOURCE_PRIVATE_DEPENDENCY_BOUNDARY=PASS"
+          # A genuine, privacy-preserving file descriptor import is now
+          # required before inherited gates; every test uses fresh actual
+          # Linux files and encrypted Q03 source re-open/delete semantics.
+          if ! cargo test --locked -p noerith-storage --test s02_opened_text_file >"$LOGDIR/original-file-focused-preflight.log" 2>&1; then
+            echo "SOURCE_PRIVATE_ORIGINAL_FILE_FOCUSED=FAIL"
+            python3 - "$LOGDIR/original-file-focused-preflight.log" <<'PY'
+          import hashlib,pathlib,re,sys
+          data=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          for test in re.findall(r"(?m)^test\s+([A-Za-z0-9_:]+)\s+\.\.\.\s+FAILED\s*$",data)[:8]:
+              print("ORIGINAL_FILE_FAILED_TEST_SHA256_16="+hashlib.sha256(test.encode()).hexdigest()[:16])
+          for code in sorted(set(re.findall(r"\berror\[(E[0-9]{4})\]",data)))[:8]:
+              print("ORIGINAL_FILE_COMPILER_CODE="+code)
+          print("ORIGINAL_FILE_FAILURE_CLASS="+(
+              "RUST_COMPILER" if "error[E" in data else
+              "TEST_ASSERTION" if "test result: FAILED" in data else "UNKNOWN"
+          ))
+          PY
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_ORIGINAL_FILE_FOCUSED=PASS"
           # A native production-feature compile failure makes the entire 40-gate
           # revision ineligible for admission. Diagnose BEFORE expensive C++
           # and whole-workspace execution, preserving all original gates.
@@ -219,26 +239,6 @@ jobs:
             exit 1
           fi
           echo "SOURCE_PRIVATE_USER_TURN_FOCUSED=PASS"
-          # A genuine, privacy-preserving file descriptor import is now
-          # required before inherited gates; every test uses fresh actual
-          # Linux files and encrypted Q03 source re-open/delete semantics.
-          if ! cargo test --locked -p noerith-storage --test s02_opened_text_file >"$LOGDIR/original-file-focused-preflight.log" 2>&1; then
-            echo "SOURCE_PRIVATE_ORIGINAL_FILE_FOCUSED=FAIL"
-            python3 - "$LOGDIR/original-file-focused-preflight.log" <<'PY'
-          import hashlib,pathlib,re,sys
-          data=pathlib.Path(sys.argv[1]).read_text(errors="replace")
-          for test in re.findall(r"(?m)^test\s+([A-Za-z0-9_:]+)\s+\.\.\.\s+FAILED\s*$",data)[:8]:
-              print("ORIGINAL_FILE_FAILED_TEST_SHA256_16="+hashlib.sha256(test.encode()).hexdigest()[:16])
-          for code in sorted(set(re.findall(r"\berror\[(E[0-9]{4})\]",data)))[:8]:
-              print("ORIGINAL_FILE_COMPILER_CODE="+code)
-          print("ORIGINAL_FILE_FAILURE_CLASS="+(
-              "RUST_COMPILER" if "error[E" in data else
-              "TEST_ASSERTION" if "test result: FAILED" in data else "UNKNOWN"
-          ))
-          PY
-            exit 1
-          fi
-          echo "SOURCE_PRIVATE_ORIGINAL_FILE_FOCUSED=PASS"
           # A focused, exact-source native SQLCipher concurrency falsifier.
           # Raw stdout and assertion bodies remain encrypted; never export source.
           if ! cargo test --locked -p noerith-storage --lib independent_sqlcipher_ >"$LOGDIR/s03-work-transition-fence.log" 2>&1; then
