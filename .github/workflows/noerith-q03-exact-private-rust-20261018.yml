@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: be78c90ad24cb4eaf5967390eeaecc5bf9b0cc2e
+      TARGET_SHA: 130d8cac509f5835004be5c3523d3603eeb4bda6
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -107,6 +107,7 @@ jobs:
             python3 - "$LOGDIR/source-private-native-preflight.jsonl" <<'PY'
           import json, pathlib, re, sys
           allowed = {
+              "crates/noerith-storage/src/opened_text_file.rs",
               "crates/noerith-model-linux/src/owner_terminal.rs",
               "crates/noerith-model-linux/src/lib.rs",
               "crates/noerith-model-linux/src/signed_file_admission.rs",
@@ -157,6 +158,7 @@ jobs:
             python3 - "$LOGDIR/source-private-native-tests-preflight.jsonl" <<'PY'
           import json, pathlib, re, sys
           allowed = {
+              "crates/noerith-storage/src/opened_text_file.rs",
               "crates/noerith-model-linux/src/owner_terminal.rs",
               "crates/noerith-model-linux/src/lib.rs",
               "crates/noerith-model-linux/src/signed_file_admission.rs",
