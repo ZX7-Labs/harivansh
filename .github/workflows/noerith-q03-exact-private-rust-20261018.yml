@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: d4dbc9c5173383f2db5a532449a9bc6d255c7d70
+      TARGET_SHA: e606ac7029ef6ecdcd9dd53b58f208babb0d4eed
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
