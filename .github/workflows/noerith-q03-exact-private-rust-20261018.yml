@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: 134e5e8d12b0770985a03860a7cca322351aefe9
+      TARGET_SHA: c5fc3d17710cb7f0fac28602bb83084e640ac6fd
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -237,6 +237,22 @@ jobs:
             exit 1
           fi
           echo "SOURCE_PRIVATE_ORIGINAL_FILE_FOCUSED=PASS"
+          # A focused, exact-source native SQLCipher concurrency falsifier.
+          # Raw stdout and assertion bodies remain encrypted; never export source.
+          if ! cargo test --locked -p noerith-storage --lib independent_sqlcipher_ >"$LOGDIR/s03-work-transition-fence.log" 2>&1; then
+            echo "SOURCE_PRIVATE_WORK_TRANSITION_FOCUSED=FAIL"
+            python3 - "$LOGDIR/s03-work-transition-fence.log" <<'PY'
+          import hashlib,pathlib,re,sys
+          s=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          for n in re.findall(r"(?m)^test\s+([a-zA-Z0-9_:]+)\s+\.\.\.\s+FAILED\s*$",s)[:8]:
+              print("WORK_TRANSITION_FAILED_TEST_SHA256_16="+hashlib.sha256(n.encode()).hexdigest()[:16])
+          for code in sorted(set(re.findall(r"\berror\[(E[0-9]{4})\]",s)))[:8]:
+              print("WORK_TRANSITION_COMPILER_CODE="+code)
+          print("WORK_TRANSITION_FAILURE_CLASS="+("RUST_COMPILER" if "error[E" in s else "TEST_ASSERTION" if "test result: FAILED" in s else "UNKNOWN"))
+          PY
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_WORK_TRANSITION_FOCUSED=PASS"
           # NEW real local consequential provider: SQLCipher commit, fresh
           # independent readback, receipt and no-effect/ambiguous adversaries.
           if ! cargo test --locked -p noerith-broker --test s03_local_note_provider >"$LOGDIR/local-provider-focused.log" 2>&1 || ! cargo test --locked -p noerith-broker --test s03_controlled_release s03_actual_broker_dispatch_commits_real_local_note >"$LOGDIR/local-broker-focused.log" 2>&1; then
