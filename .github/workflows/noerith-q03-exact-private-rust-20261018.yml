@@ -250,6 +250,13 @@ jobs:
               print("LOCAL_PROVIDER_COMPILER_CODE="+code)
           for path,line in sorted(set(re.findall(r"(?m)^\s*-->\s+(crates/noerith-broker/[^:\s]+):(\d+)",data)))[:8]:
               print("LOCAL_PROVIDER_COMPILER_PATH="+path+":"+line)
+          # Only pre-allowlisted private integration test coordinates may leave
+          # ciphertext. No source text, panic message, argument, or user data.
+          for path,line in sorted(set(re.findall(
+              r"panicked at (crates/noerith-broker/tests/s03_controlled_release[.]rs):([0-9]{1,5}):[0-9]{1,4}",
+              data,
+          )))[:4]:
+              print("LOCAL_PROVIDER_PANIC_LOCATION="+path+":"+line)
           print("LOCAL_PROVIDER_FAILURE_CLASS="+(
               "RUST_COMPILER" if "error[E" in data else
               "TEST_ASSERTION" if "test result: FAILED" in data else "UNKNOWN"
