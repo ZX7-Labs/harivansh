@@ -59,15 +59,15 @@ jobs:
           # Early source-free isolated-Rustfmt diagnostics, BEFORE expensive
           # native/model gates. Only copy-ranges/hashes leave the private
           # checkout; discard formatted working-tree bytes before executing.
-          if rustfmt --edition 2024 crates/noerith-sandbox-oci/src/lib.rs crates/noerith-sandbox-oci/src/runtime_boundary_tests.rs >"$LOGDIR/isolated-format-generation.log" 2>&1; then
-            for file in crates/noerith-sandbox-oci/src/lib.rs crates/noerith-sandbox-oci/src/runtime_boundary_tests.rs; do
+          if rustfmt --edition 2024 crates/noerith-sandbox-oci/src/lib.rs crates/noerith-sandbox-oci/src/runtime_boundary_tests.rs crates/noerith-sandbox-oci/tests/offline_plan.rs >"$LOGDIR/isolated-format-generation.log" 2>&1; then
+            for file in crates/noerith-sandbox-oci/src/lib.rs crates/noerith-sandbox-oci/src/runtime_boundary_tests.rs crates/noerith-sandbox-oci/tests/offline_plan.rs; do
               python3 "$GITHUB_WORKSPACE/scripts/noerith-format-recipe.py" \
                 --source-root "$ROOT" --file "$file" --expected-revision "$TARGET_SHA"
             done
           else
             echo "ISOLATED_FORMAT_RECIPE=UNAVAILABLE"
           fi
-          git restore --source=HEAD --worktree -- crates/noerith-sandbox-oci/src/lib.rs crates/noerith-sandbox-oci/src/runtime_boundary_tests.rs
+          git restore --source=HEAD --worktree -- crates/noerith-sandbox-oci/src/lib.rs crates/noerith-sandbox-oci/src/runtime_boundary_tests.rs crates/noerith-sandbox-oci/tests/offline_plan.rs
           git diff --exit-code --quiet
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
           # Cheap exact pinned-toolchain gate BEFORE real GGUF C++/Rust,
@@ -130,6 +130,12 @@ jobs:
           code=re.findall(r"error\[(E[0-9]{4})\]",data)
           kind="RUST_COMPILER" if code else ("TEST_ASSERTION" if "test result: FAILED" in data else "QUALIFIER_FAILURE" if "verification error:" in data else "UNKNOWN")
           print("S05_ENTRYPOINT_FAILURE_CLASS="+kind)
+          stage="UNKNOWN"
+          marker=re.search(r"verification error: command failed with exit code [0-9]+: (cargo [^\n]+)",data)
+          if marker:
+              command=marker.group(1)
+              stage="FORMAT" if "cargo fmt" in command else ("CLIPPY" if "cargo clippy" in command else ("TEST" if "cargo test" in command else ("METADATA" if "cargo metadata" in command else "OTHER")))
+          print("S05_ENTRYPOINT_FAILED_STAGE="+stage)
           for item in sorted(set(code))[:4]:
               print("S05_ENTRYPOINT_RUST_ERROR_CODE="+item)
           # Do not export private test names or panic text: only fixed-size
