@@ -95,6 +95,91 @@ jobs:
             exit 1
           fi
           echo "SOURCE_PRIVATE_DEPENDENCY_BOUNDARY=PASS"
+          # Catch signed-native TEST compile defects before expensive,
+          # independent SQLCipher/provider/clippy gates. Those SAME gates
+          # still execute unchanged after successful native test preflight.
+          # Feature-gated Rust TEST targets must also typecheck before the
+          # expensive native C++/GGUF link run. This is an additional cheap
+          # precondition; all inherited 40 protected gates still execute on
+          # a successful candidate. Raw compiler messages remain encrypted.
+          if ! cargo check --locked -p noerith-model-linux --all-targets --features pinned-llama-fd --message-format=json >"$LOGDIR/source-private-native-tests-preflight.jsonl" 2>&1; then
+            echo "SOURCE_PRIVATE_NATIVE_TEST_COMPILE=FAIL"
+            python3 - "$LOGDIR/source-private-native-tests-preflight.jsonl" <<'PY'
+          import json, pathlib, re, sys
+          allowed = {
+              "crates/noerith-storage/src/opened_text_file.rs",
+              "crates/noerith-model-linux/src/owner_terminal.rs",
+              "crates/noerith-model-linux/src/lib.rs",
+              "crates/noerith-model-linux/src/signed_file_admission.rs",
+              "crates/noerith-model-linux/src/unix_text_output.rs",
+              "crates/noerith-model-linux/src/loaded_single_file.rs",
+              "crates/noerith-model-linux/src/owner_session.rs",
+              "crates/noerith-model-linux/src/source_output_fence.rs",
+              "crates/noerith-model-local/src/model_execution.rs",
+              "crates/noerith-storage/tests/s02_opened_text_file.rs",
+              "crates/noerith-model-linux/tests/source_fenced_output.rs",
+              "crates/noerith-model-linux/tests/signed_model_issuer.rs",
+              "crates/noerith-model-linux/tests/verity_model_file.rs",
+          }
+          seen = set()
+          total_errors = 0
+          error_codes = set()
+          extra_locations = set()
+          for row in pathlib.Path(sys.argv[1]).read_text(errors="replace").splitlines():
+              try:
+                  event = json.loads(row)
+              except json.JSONDecodeError:
+                  continue
+              if event.get("reason") != "compiler-message":
+                  continue
+              item = event.get("message", {})
+              if item.get("level") != "error":
+                  continue
+              total_errors += 1
+              value = item.get("code") or {}
+              code = value.get("code", "") if isinstance(value, dict) else ""
+              if re.fullmatch(r"E[0-9]{4}", code):
+                  error_codes.add(code)
+              else:
+                  code = "UNCLASSIFIED"
+              for span in item.get("spans") or []:
+                  path = span.get("file_name", "")
+                  line = span.get("line_start", 0)
+                  if span.get("is_primary") and path in allowed and isinstance(line, int) and 1 <= line <= 10000:
+                      witness = (code, path, line)
+                      if witness not in seen:
+                          print("SOURCE_PRIVATE_NATIVE_TEST_DIAG=" + code + "@" + path + ":" + str(line))
+                          seen.add(witness)
+                      break
+                  if span.get("is_primary") and re.fullmatch(
+                      r"crates/noerith-[a-z-]+/(?:src|tests)/[a-zA-Z0-9_./-]+\\.rs",
+                      path
+                  ) and isinstance(line, int) and 1 <= line <= 10000:
+                      extra_locations.add((path, line))
+              if len(seen) >= 16:
+                  break
+          if not seen:
+              print("SOURCE_PRIVATE_NATIVE_TEST_DIAG=UNCLASSIFIED")
+          print("SOURCE_PRIVATE_NATIVE_TEST_JSON_ERROR_COUNT=" + str(total_errors))
+          print("SOURCE_PRIVATE_NATIVE_TEST_ERROR_CODESET=" +
+                (",".join(sorted(error_codes)[:8]) if error_codes else "NONE"))
+          for path, line in sorted(extra_locations)[:8]:
+              print("SOURCE_PRIVATE_NATIVE_TEST_EXTRA_LOCATION=" + path + ":" + str(line))
+          if total_errors == 0:
+              # Cargo/build-script errors can be non-JSON. Export only a
+              # bounded error CLASS, never raw code, stderr, model text or
+              # invocation arguments.
+              diagnostic = pathlib.Path(sys.argv[1]).read_text(errors="replace")
+              label = ("DEPENDENCY" if "failed to download" in diagnostic else
+                       "BUILD_SCRIPT" if "failed to run custom build command" in diagnostic else
+                       "RESOURCE" if "signal: 9" in diagnostic or "SIGKILL" in diagnostic else
+                       "RUST_COMPILER" if "error[E" in diagnostic else
+                       "NON_JSON_OTHER")
+              print("SOURCE_PRIVATE_NATIVE_TEST_CARGO_CLASS=" + label)
+          PY
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_NATIVE_TEST_COMPILE=PASS"
           # A genuine, privacy-preserving file descriptor import is now
           # required before inherited gates; every test uses fresh actual
           # Linux files and encrypted Q03 source re-open/delete semantics.
@@ -230,58 +315,6 @@ jobs:
             exit 1
           fi
           echo "SOURCE_PRIVATE_NATIVE_PRODUCTION=PASS"
-          # Feature-gated Rust TEST targets must also typecheck before the
-          # expensive native C++/GGUF link run. This is an additional cheap
-          # precondition; all inherited 40 protected gates still execute on
-          # a successful candidate. Raw compiler messages remain encrypted.
-          if ! cargo check --locked -p noerith-model-linux --all-targets --features pinned-llama-fd --message-format=json >"$LOGDIR/source-private-native-tests-preflight.jsonl" 2>&1; then
-            echo "SOURCE_PRIVATE_NATIVE_TEST_COMPILE=FAIL"
-            python3 - "$LOGDIR/source-private-native-tests-preflight.jsonl" <<'PY'
-          import json, pathlib, re, sys
-          allowed = {
-              "crates/noerith-storage/src/opened_text_file.rs",
-              "crates/noerith-model-linux/src/owner_terminal.rs",
-              "crates/noerith-model-linux/src/lib.rs",
-              "crates/noerith-model-linux/src/signed_file_admission.rs",
-              "crates/noerith-model-linux/src/unix_text_output.rs",
-              "crates/noerith-model-linux/src/loaded_single_file.rs",
-              "crates/noerith-model-linux/src/owner_session.rs",
-              "crates/noerith-model-linux/src/source_output_fence.rs",
-              "crates/noerith-model-local/src/model_execution.rs",
-              "crates/noerith-storage/tests/s02_opened_text_file.rs",
-          }
-          seen = set()
-          for row in pathlib.Path(sys.argv[1]).read_text(errors="replace").splitlines():
-              try:
-                  event = json.loads(row)
-              except json.JSONDecodeError:
-                  continue
-              if event.get("reason") != "compiler-message":
-                  continue
-              item = event.get("message", {})
-              if item.get("level") != "error":
-                  continue
-              value = item.get("code") or {}
-              code = value.get("code", "") if isinstance(value, dict) else ""
-              if not re.fullmatch(r"E[0-9]{4}", code):
-                  code = "UNCLASSIFIED"
-              for span in item.get("spans") or []:
-                  path = span.get("file_name", "")
-                  line = span.get("line_start", 0)
-                  if span.get("is_primary") and path in allowed and isinstance(line, int) and 1 <= line <= 10000:
-                      witness = (code, path, line)
-                      if witness not in seen:
-                          print("SOURCE_PRIVATE_NATIVE_TEST_DIAG=" + code + "@" + path + ":" + str(line))
-                          seen.add(witness)
-                      break
-              if len(seen) >= 16:
-                  break
-          if not seen:
-              print("SOURCE_PRIVATE_NATIVE_TEST_DIAG=UNCLASSIFIED")
-          PY
-            exit 1
-          fi
-          echo "SOURCE_PRIVATE_NATIVE_TEST_COMPILE=PASS"
           # Run the NEW exact SQLCipher crash/replay integration before the
           # expensive pinned GGUF link and the unchanged inherited 40 gates.
           # No private source or plaintext failure logs leave this workspace.
