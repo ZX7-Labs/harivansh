@@ -13,6 +13,7 @@ jobs:
       TARGET_SHA: facc47474eb32b0082f9ac3babd0afe3ec961453
       PINNED_IMAGE: rust@sha256:ff521445a372125ed4f76e1453a1f8098f2d05332d1601d30db1c1f62757e730
       CARGO_TERM_COLOR: never
+      PYTHONDONTWRITEBYTECODE: "1"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -37,6 +38,8 @@ jobs:
           fi
           export RUSTUP_TOOLCHAIN=1.98.1
           cd "$ROOT"
+          test -z "$(git status --porcelain)"
+          echo "S05_REAL_SOURCE_CUSTODY_PRE=PASS"
           # Provision exactly the preregistered content-addressed synthetic
           # image OUTSIDE the final offline sandbox; container uses pull=never.
           # No checkout path, credential, host file, environment secret or
@@ -132,7 +135,18 @@ jobs:
           fi
           echo "S05_REAL_OCI=PASS"
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
-          test -z "$(git status --porcelain)"
+          git status --porcelain >"$LOGDIR/source-status-private.txt"
+          if test -s "$LOGDIR/source-status-private.txt"; then
+            echo "S05_REAL_SOURCE_CUSTODY=FAIL"
+            python3 - "$LOGDIR/source-status-private.txt" <<'PY'
+          import pathlib,sys
+          names=pathlib.Path(sys.argv[1]).read_text(errors="replace").splitlines()
+          all_cache=bool(names) and all("__pycache__" in n or n.endswith(".pyc") for n in names)
+          print("S05_REAL_DIRTY_KIND="+("BYTECODE" if all_cache else "OTHER"))
+          print("S05_REAL_DIRTY_COUNT="+str(len(names)))
+          PY
+            exit 1
+          fi
           echo "S05_REAL_SOURCE_CUSTODY=PASS"
       - name: Encrypt raw private OCI qualification evidence
         if: always()
