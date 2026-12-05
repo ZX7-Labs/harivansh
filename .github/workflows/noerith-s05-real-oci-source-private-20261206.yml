@@ -32,7 +32,7 @@ jobs:
           LOGDIR="$RUNNER_TEMP/noerith-s05-real-private-diagnostics"
           mkdir -p -m 700 "$LOGDIR"
           test "$(git -C "$ROOT" rev-parse HEAD)" = "$TARGET_SHA"
-          if ! rustup toolchain install 1.98.1 --profile minimal --no-self-update >"$LOGDIR/toolchain-bootstrap.log" 2>&1; then
+          if ! rustup toolchain install 1.98.1 --profile minimal --component clippy --component rustfmt --no-self-update >"$LOGDIR/toolchain-bootstrap.log" 2>&1; then
             echo "S05_REAL_TOOLCHAIN=BLOCKED"
             exit 1
           fi
@@ -62,6 +62,11 @@ jobs:
           import pathlib,re,sys
           content=pathlib.Path(sys.argv[1]).read_text(errors="replace")
           codes=sorted(set(re.findall(r"error\[(E[0-9]{4})\]",content)))
+          failure_command=__import__("re").search(r"verification error: command failed with exit code [0-9]+: (cargo [^\n]+)",content)
+          if failure_command:
+              command=failure_command.group(1)
+              stage="FORMAT" if "cargo fmt" in command else ("CLIPPY" if "cargo clippy" in command else ("TEST" if "cargo test" in command else "METADATA" if "cargo metadata" in command else "OTHER"))
+              print("S05_REAL_NATIVE_FAILED_STAGE="+stage)
           print("S05_REAL_NATIVE_FAILURE_CLASS="+("COMPILER" if codes else "TEST" if "test result: FAILED" in content else "OTHER"))
           for code in codes[:4]:
               print("S05_REAL_NATIVE_RUST_ERROR_CODE="+code)
