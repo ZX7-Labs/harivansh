@@ -135,11 +135,11 @@ jobs:
           # Do not export private test names or panic text: only fixed-size
           # hashes of the exact failed test IDs and allowlisted Rust locations.
           import hashlib
-          tests=re.findall(r"(?m)^test\\s+([A-Za-z0-9_:]+)\\s+\\.\\.\\.\\s+FAILED\\s*$",data)
+          tests=re.findall(r"(?m)^test\s+([A-Za-z0-9_:]+)\s+\.\.\.\s+FAILED\s*$",data)
           print("S05_ENTRYPOINT_FAILED_TEST_COUNT="+str(len(tests)))
           for name in tests[:8]:
               print("S05_ENTRYPOINT_FAILED_TEST_SHA256_16="+hashlib.sha256(name.encode()).hexdigest()[:16])
-          for line in sorted(set(re.findall(r"(?m)panicked at (?:crates/noerith-sandbox-oci/)?src/runtime_boundary_tests\\.rs:([0-9]{1,5}):[0-9]{1,4}",data)))[:8]:
+          for line in sorted(set(re.findall(r"(?m)panicked at (?:crates/noerith-sandbox-oci/)?src/runtime_boundary_tests\.rs:([0-9]{1,5}):[0-9]{1,4}",data)))[:8]:
               print("S05_ENTRYPOINT_PANIC_LINE="+line)
           PY
             exit 1
