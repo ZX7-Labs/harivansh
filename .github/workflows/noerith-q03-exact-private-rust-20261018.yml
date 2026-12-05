@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: e78f1ed64c46eaa67ea3835b1f3f959295c063e0
+      TARGET_SHA: 7e03b7525b5d2e00a01aae06ad41b54d1eb7a3b6
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -122,13 +122,13 @@ jobs:
           # inherited 40 exact gates still run unchanged; no skip/waiver.
           # The untrusted private Rust test name and panic remain in encrypted
           # logs; export only fixed status and a compiler/test classification.
-          if ! cargo test --locked -p noerith-sandbox-oci --lib source_bound_entrypoint_prevents_image_default_command >"$LOGDIR/s05-entrypoint-focused.log" 2>&1; then
+          if ! cargo test --locked --manifest-path crates/noerith-sandbox-oci/Cargo.toml --lib source_bound_entrypoint_prevents_image_default_command >"$LOGDIR/s05-entrypoint-focused.log" 2>&1; then
             echo "SOURCE_PRIVATE_S05_ENTRYPOINT_FOCUSED=FAIL"
             python3 - "$LOGDIR/s05-entrypoint-focused.log" <<'PY'
           import pathlib,re,sys
           data=pathlib.Path(sys.argv[1]).read_text(errors="replace")
           code=re.findall(r"error\[(E[0-9]{4})\]",data)
-          kind="RUST_COMPILER" if code else ("TEST_ASSERTION" if "test result: FAILED" in data else "UNKNOWN")
+          kind="RUST_COMPILER" if code else ("TEST_ASSERTION" if "test result: FAILED" in data else "CARGO_MANIFEST_OR_TOOLCHAIN" if "error:" in data else "UNKNOWN")
           print("S05_ENTRYPOINT_FAILURE_CLASS="+kind)
           for item in sorted(set(code))[:4]:
               print("S05_ENTRYPOINT_RUST_ERROR_CODE="+item)
