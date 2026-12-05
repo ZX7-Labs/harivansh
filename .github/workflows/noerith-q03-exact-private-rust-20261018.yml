@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: eed8daa30b48cb53929035be66f32af40bae0420
+      TARGET_SHA: 7e03b7525b5d2e00a01aae06ad41b54d1eb7a3b6
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -117,6 +117,25 @@ jobs:
             exit 1
           fi
           echo "SOURCE_PRIVATE_DEPENDENCY_BOUNDARY=PASS"
+          # Additional source-private S05 security falsifier BEFORE expensive
+          # signed-native Qwen and full workspace gates. On success the same
+          # inherited 40 exact gates still run unchanged; no skip/waiver.
+          # The untrusted private Rust test name and panic remain in encrypted
+          # logs; export only fixed status and a compiler/test classification.
+          if ! cargo test --locked -p noerith-sandbox-oci --lib source_bound_entrypoint_prevents_image_default_command >"$LOGDIR/s05-entrypoint-focused.log" 2>&1; then
+            echo "SOURCE_PRIVATE_S05_ENTRYPOINT_FOCUSED=FAIL"
+            python3 - "$LOGDIR/s05-entrypoint-focused.log" <<'PY'
+          import pathlib,re,sys
+          data=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          code=re.findall(r"\\berror\\[(E[0-9]{4})\\]",data)
+          kind="RUST_COMPILER" if code else ("TEST_ASSERTION" if "test result: FAILED" in data else "UNKNOWN")
+          print("S05_ENTRYPOINT_FAILURE_CLASS="+kind)
+          for item in sorted(set(code))[:4]:
+              print("S05_ENTRYPOINT_RUST_ERROR_CODE="+item)
+          PY
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_S05_ENTRYPOINT_FOCUSED=PASS"
           # Catch signed-native TEST compile defects before expensive,
           # independent SQLCipher/provider/clippy gates. Those SAME gates
           # still execute unchanged after successful native test preflight.
