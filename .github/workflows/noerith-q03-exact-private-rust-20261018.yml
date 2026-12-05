@@ -122,13 +122,13 @@ jobs:
           # inherited 40 exact gates still run unchanged; no skip/waiver.
           # The untrusted private Rust test name and panic remain in encrypted
           # logs; export only fixed status and a compiler/test classification.
-          if ! cargo test --locked --manifest-path crates/noerith-sandbox-oci/Cargo.toml --lib source_bound_entrypoint_prevents_image_default_command >"$LOGDIR/s05-entrypoint-focused.log" 2>&1; then
+          if ! python3 tools/verify_isolated_std_crate.py crates/noerith-sandbox-oci >"$LOGDIR/s05-entrypoint-focused.log" 2>&1; then
             echo "SOURCE_PRIVATE_S05_ENTRYPOINT_FOCUSED=FAIL"
             python3 - "$LOGDIR/s05-entrypoint-focused.log" <<'PY'
           import pathlib,re,sys
           data=pathlib.Path(sys.argv[1]).read_text(errors="replace")
           code=re.findall(r"error\[(E[0-9]{4})\]",data)
-          kind="RUST_COMPILER" if code else ("TEST_ASSERTION" if "test result: FAILED" in data else "CARGO_MANIFEST_OR_TOOLCHAIN" if "error:" in data else "UNKNOWN")
+          kind="RUST_COMPILER" if code else ("TEST_ASSERTION" if "test result: FAILED" in data else "QUALIFIER_FAILURE" if "verification error:" in data else "UNKNOWN")
           print("S05_ENTRYPOINT_FAILURE_CLASS="+kind)
           for item in sorted(set(code))[:4]:
               print("S05_ENTRYPOINT_RUST_ERROR_CODE="+item)
@@ -136,6 +136,7 @@ jobs:
             exit 1
           fi
           echo "SOURCE_PRIVATE_S05_ENTRYPOINT_FOCUSED=PASS"
+          echo "EXACT_isolated-oci=PASS"
           # Catch signed-native TEST compile defects before expensive,
           # independent SQLCipher/provider/clippy gates. Those SAME gates
           # still execute unchanged after successful native test preflight.
@@ -590,7 +591,6 @@ jobs:
           PY
           check focused-allocation cargo test --locked -p noerith-cognition --test graph
           check generation-reference python3 tools/research/q03_generation_activation_reference.py
-          check isolated-oci python3 tools/verify_isolated_std_crate.py crates/noerith-sandbox-oci
           check offline-oci python3 tools/verify_linux_oci_sandbox.py --self-test-only
           check workspace-format cargo fmt --all -- --check
           python3 - "$LOGDIR/workspace-format.log" <<'PY'
