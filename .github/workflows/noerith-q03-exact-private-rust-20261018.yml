@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: 7c4f374403aebdbea93b6dfac6422dc9e2175771
+      TARGET_SHA: 5884939cb002b5dab4d243110c4b639e5d0a139c
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -59,17 +59,33 @@ jobs:
           # Early source-free isolated-Rustfmt diagnostics, BEFORE expensive
           # native/model gates. Only copy-ranges/hashes leave the private
           # checkout; discard formatted working-tree bytes before executing.
-          if rustfmt --edition 2024 crates/noerith-sandbox-oci/src/lib.rs crates/noerith-sandbox-oci/src/runtime_boundary_tests.rs crates/noerith-sandbox-oci/tests/offline_plan.rs >"$LOGDIR/isolated-format-generation.log" 2>&1; then
-            for file in crates/noerith-sandbox-oci/src/lib.rs crates/noerith-sandbox-oci/src/runtime_boundary_tests.rs crates/noerith-sandbox-oci/tests/offline_plan.rs; do
+          if rustfmt --edition 2024 crates/noerith-sandbox-oci/src/lib.rs crates/noerith-sandbox-oci/src/runtime_boundary_tests.rs crates/noerith-sandbox-oci/tests/offline_plan.rs crates/noerith-effects/src/dispatch_attempt.rs crates/noerith-effects/tests/dispatch_attempt_contract.rs >"$LOGDIR/isolated-format-generation.log" 2>&1; then
+            for file in crates/noerith-sandbox-oci/src/lib.rs crates/noerith-sandbox-oci/src/runtime_boundary_tests.rs crates/noerith-sandbox-oci/tests/offline_plan.rs crates/noerith-effects/src/dispatch_attempt.rs crates/noerith-effects/tests/dispatch_attempt_contract.rs; do
               python3 "$GITHUB_WORKSPACE/scripts/noerith-format-recipe.py" \
                 --source-root "$ROOT" --file "$file" --expected-revision "$TARGET_SHA"
             done
           else
             echo "ISOLATED_FORMAT_RECIPE=UNAVAILABLE"
           fi
-          git restore --source=HEAD --worktree -- crates/noerith-sandbox-oci/src/lib.rs crates/noerith-sandbox-oci/src/runtime_boundary_tests.rs crates/noerith-sandbox-oci/tests/offline_plan.rs
+          git restore --source=HEAD --worktree -- crates/noerith-sandbox-oci/src/lib.rs crates/noerith-sandbox-oci/src/runtime_boundary_tests.rs crates/noerith-sandbox-oci/tests/offline_plan.rs crates/noerith-effects/src/dispatch_attempt.rs crates/noerith-effects/tests/dispatch_attempt_contract.rs
           git diff --exit-code --quiet
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          # Test-first S03 RED/GREEN on one original encrypted effect-attempt
+          # owner. Fail before expensive native model gates; the original 40
+          # protected gates still execute once this independent proof passes.
+          if ! cargo test --locked -p noerith-effects --test dispatch_attempt_contract complete_intent_attempt_history >"$LOGDIR/s03-attempt-history-focused.log" 2>&1; then
+            echo "SOURCE_PRIVATE_S03_ATTEMPT_HISTORY=FAIL"
+            python3 - "$LOGDIR/s03-attempt-history-focused.log" <<'PY'
+          import pathlib,re,sys
+          raw=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          codes=sorted(set(re.findall(r"error\\[(E[0-9]{4})\\]",raw)))
+          print("S03_ATTEMPT_HISTORY_FAILURE_CLASS="+("COMPILER" if codes else "TEST" if "test result: FAILED" in raw else "OTHER"))
+          for value in codes[:5]:
+              print("S03_ATTEMPT_HISTORY_RUST_ERROR_CODE="+value)
+          PY
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_S03_ATTEMPT_HISTORY=PASS"
           # Cheap exact pinned-toolchain gate BEFORE real GGUF C++/Rust,
           # workspace build, provider work and all inherited security suites.
           # A formatting failure is not eligible for full qualification; the
