@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: 0128392aa6b89d3455f0b624370f57a423ad4a29
+      TARGET_SHA: 654c9788048c973e7548704a4ae1fab5e30ae2ed
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -86,6 +86,22 @@ jobs:
             exit 1
           fi
           echo "SOURCE_PRIVATE_S03_ATTEMPT_HISTORY=PASS"
+          # Actual encrypted S03 broker/provider smoke with a forged second
+          # finalized row, separate from earlier effects-only history tests.
+          # No private source or panic text may enter the public workflow log.
+          if ! cargo test --locked -p noerith-broker --test s03_controlled_release genuine_broker_history_requires_same_stable_intent_set_in_both_sqlcipher_ledgers >"$LOGDIR/s03-broker-history-focused.log" 2>&1; then
+            echo "SOURCE_PRIVATE_S03_BROKER_HISTORY=FAIL"
+            python3 - "$LOGDIR/s03-broker-history-focused.log" <<'PY'
+          import pathlib,re,sys
+          data=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          codes=sorted(set(re.findall(r"error\[(E[0-9]{4})\]",data)))
+          print("S03_BROKER_HISTORY_FAILURE_CLASS="+("COMPILER" if codes else "TEST" if "test result: FAILED" in data else "OTHER"))
+          for value in codes[:4]:
+              print("S03_BROKER_HISTORY_RUST_ERROR_CODE="+value)
+          PY
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_S03_BROKER_HISTORY=PASS"
           # Cheap exact pinned-toolchain gate BEFORE real GGUF C++/Rust,
           # workspace build, provider work and all inherited security suites.
           # A formatting failure is not eligible for full qualification; the
