@@ -143,32 +143,51 @@ jobs:
               else:
                   code = "UNCLASSIFIED"
               for span in item.get("spans") or []:
-                  path = span.get("file_name", "")
-                  line = span.get("line_start", 0)
-                  # Cargo reports Rust module paths relative to the crate
-                  # root ("src/file.rs") as well as repository-root paths.
-                  # Emit ONLY an existing allowlisted repository path. Never
-                  # echo an arbitrary private compiler path or source text.
-                  safe_path = path if path in allowed else None
-                  if safe_path is None and isinstance(path, str):
-                      matches = [
-                          candidate for candidate in allowed
-                          if candidate.endswith("/" + path)
-                          or path.endswith("/" + candidate)
-                      ]
-                      if len(matches) == 1:
-                          safe_path = matches[0]
-                  if span.get("is_primary") and safe_path and isinstance(line, int) and 1 <= line <= 10000:
-                      witness = (code, safe_path, line)
-                      if witness not in seen:
-                          print("SOURCE_PRIVATE_NATIVE_TEST_DIAG=" + code + "@" + safe_path + ":" + str(line))
-                          seen.add(witness)
-                      break
-                  if span.get("is_primary") and re.fullmatch(
-                      r"crates/noerith-[a-z-]+/(?:src|tests)/[a-zA-Z0-9_./-]+\\.rs",
-                      path
-                  ) and isinstance(line, int) and 1 <= line <= 10000:
-                      extra_locations.add((path, line))
+                  # Rust assert_eq!/derive errors can have a PRIMARY span
+                  # inside a macro expansion, while the original callsite
+                  # is nested in expansion.span. Follow only source location
+                  # metadata; NEVER print raw compiler text or arbitrary
+                  # file paths. All printed paths are canonical allowlist
+                  # literals checked into this bridge, not compiler input.
+                  frames = [span]
+                  current = span
+                  for _ in range(8):
+                      expansion = current.get("expansion") if isinstance(current, dict) else None
+                      current = expansion.get("span") if isinstance(expansion, dict) else None
+                      if not isinstance(current, dict):
+                          break
+                      frames.append(current)
+                  for frame in frames:
+                      path = frame.get("file_name", "")
+                      line = frame.get("line_start", 0)
+                      if not isinstance(path, str) or not isinstance(line, int):
+                          continue
+                      safe_path = path if path in allowed else None
+                      if safe_path is None:
+                          matches = [
+                              candidate for candidate in allowed
+                              if candidate.endswith("/" + path)
+                              or path.endswith("/" + candidate)
+                          ]
+                          if len(matches) == 1:
+                              safe_path = matches[0]
+                      if safe_path is not None and 1 <= line <= 10000:
+                          witness = (code, safe_path, line)
+                          if witness not in seen:
+                              print("SOURCE_PRIVATE_NATIVE_TEST_DIAG=" + code + "@" + safe_path + ":" + str(line))
+                              seen.add(witness)
+                          break
+                  # When rustc supplies only compiler-generated/non-allowlist
+                  # paths, preserve a bounded LINE NUMBER and error code but
+                  # no filename, trait name, source text or absolute path.
+                  if not any(
+                      (frame.get("file_name", "") in allowed)
+                      for frame in frames
+                      if isinstance(frame, dict)
+                  ) and span.get("is_primary"):
+                      line = span.get("line_start", 0)
+                      if isinstance(line, int) and 1 <= line <= 10000:
+                          print("SOURCE_PRIVATE_NATIVE_TEST_UNRESOLVED_LINE=" + code + "@" + str(line))
               if len(seen) >= 16:
                   break
           if not seen:
