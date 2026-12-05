@@ -124,7 +124,7 @@ jobs:
           # logs; export only fixed status and a compiler/test classification.
           if ! python3 tools/verify_isolated_std_crate.py crates/noerith-sandbox-oci >"$LOGDIR/s05-entrypoint-focused.log" 2>&1; then
             echo "SOURCE_PRIVATE_S05_ENTRYPOINT_FOCUSED=FAIL"
-            python3 - "$LOGDIR/s05-entrypoint-focused.log" <<'PY'
+            python3 - "$LOGDIR/s05-entrypoint-focused.log" "$ROOT/crates/noerith-sandbox-oci/src/runtime_boundary_tests.rs" <<'PY'
           import pathlib,re,sys
           data=pathlib.Path(sys.argv[1]).read_text(errors="replace")
           code=re.findall(r"error\[(E[0-9]{4})\]",data)
@@ -139,8 +139,15 @@ jobs:
           print("S05_ENTRYPOINT_FAILED_TEST_COUNT="+str(len(tests)))
           for name in tests[:8]:
               print("S05_ENTRYPOINT_FAILED_TEST_SHA256_16="+hashlib.sha256(name.encode()).hexdigest()[:16])
-          for line in sorted(set(re.findall(r"(?m)panicked at (?:crates/noerith-sandbox-oci/)?src/runtime_boundary_tests\.rs:([0-9]{1,5}):[0-9]{1,4}",data)))[:8]:
+          for line in sorted(set(re.findall(r"runtime_boundary_tests\\.rs:([0-9]{1,5}):[0-9]{1,4}",data)))[:8]:
               print("S05_ENTRYPOINT_PANIC_LINE="+line)
+          names=re.findall(r"(?m)^fn\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*\\(",pathlib.Path(sys.argv[2]).read_text())
+          for name in tests[:8]:
+              short=name.rsplit("::",1)[-1]
+              if short in names:
+                  print("S05_ENTRYPOINT_FAILED_TEST_SOURCE_ORDINAL="+str(names.index(short)))
+              else:
+                  print("S05_ENTRYPOINT_FAILED_TEST_SOURCE_ORDINAL=UNKNOWN")
           PY
             exit 1
           fi
