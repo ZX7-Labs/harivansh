@@ -88,6 +88,28 @@ jobs:
             exit 1
           fi
           echo "SOURCE_PRIVATE_PREFLIGHT_FORMAT=PASS"
+          # Q06's separate Cargo workspace is not covered by cargo fmt --all.
+          # This is an ADDITIONAL quality gate; source-free recipes include
+          # ONLY its two explicitly allowlisted CLI files. Do not publish
+          # held-out evaluation inputs, report bytes or diagnostic messages.
+          if ! cargo fmt --manifest-path tools/q06-fixed-corpus-analyzer/Cargo.toml -- --check >"$LOGDIR/q06-cli-format.log" 2>&1; then
+            echo "SOURCE_PRIVATE_Q06_CLI_FORMAT=FAIL"
+            cargo fmt --manifest-path tools/q06-fixed-corpus-analyzer/Cargo.toml >"$LOGDIR/q06-cli-format-generated.log" 2>&1
+            for file in tools/q06-fixed-corpus-analyzer/src/main.rs tools/q06-fixed-corpus-analyzer/tests/cli.rs; do
+              python3 "$GITHUB_WORKSPACE/scripts/noerith-format-recipe.py" \
+                --source-root "$ROOT" --file "$file" --expected-revision "$TARGET_SHA"
+            done
+            git restore --source=HEAD --worktree -- tools/q06-fixed-corpus-analyzer/src/main.rs tools/q06-fixed-corpus-analyzer/tests/cli.rs
+            git diff --exit-code --quiet
+            test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_Q06_CLI_FORMAT=PASS"
+          if ! cargo test --locked --manifest-path tools/q06-fixed-corpus-analyzer/Cargo.toml --all-targets >"$LOGDIR/q06-cli-native-tests.log" 2>&1; then
+            echo "SOURCE_PRIVATE_Q06_CLI_TEST=FAIL"
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_Q06_CLI_TEST=PASS"
           # Reject forbidden legacy effect-runtime imports before building
           # the large native library. Never relax the original security gate.
           if ! python3 tools/verify_dependency_boundaries.py >"$LOGDIR/early-dependency-boundary.log" 2>&1; then

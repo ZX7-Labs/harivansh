@@ -99,7 +99,12 @@ def main() -> int:
     if not args.source_root or not args.file or not args.expected_revision:
         return 2
     rel = pathlib.PurePosixPath(args.file)
-    if (not args.file.startswith('crates/noerith-') or
+    allowed_q06_cli = frozenset({
+        'tools/q06-fixed-corpus-analyzer/src/main.rs',
+        'tools/q06-fixed-corpus-analyzer/tests/cli.rs',
+    })
+    if ((not args.file.startswith('crates/noerith-') and
+         args.file not in allowed_q06_cli) or
         rel.suffix != '.rs' or '..' in rel.parts or rel.is_absolute()):
         return 2
     root = pathlib.Path(args.source_root).resolve(strict=True)
