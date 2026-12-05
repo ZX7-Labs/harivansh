@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: 5884939cb002b5dab4d243110c4b639e5d0a139c
+      TARGET_SHA: 695f087e519ddb8df8a6dd2783e379bf0f6dc762
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -78,7 +78,7 @@ jobs:
             python3 - "$LOGDIR/s03-attempt-history-focused.log" <<'PY'
           import pathlib,re,sys
           raw=pathlib.Path(sys.argv[1]).read_text(errors="replace")
-          codes=sorted(set(re.findall(r"error\\[(E[0-9]{4})\\]",raw)))
+          codes=sorted(set(re.findall(r"error\[(E[0-9]{4})\]",raw)))
           print("S03_ATTEMPT_HISTORY_FAILURE_CLASS="+("COMPILER" if codes else "TEST" if "test result: FAILED" in raw else "OTHER"))
           for value in codes[:5]:
               print("S03_ATTEMPT_HISTORY_RUST_ERROR_CODE="+value)
