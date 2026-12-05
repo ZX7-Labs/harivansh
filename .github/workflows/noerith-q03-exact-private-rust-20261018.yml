@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: 0985ac23ed2adf5a3bf838a9de2e8c7c55fb833e
+      TARGET_SHA: e274cbc39c01f57e6d1c2581141b8da36e8413a9
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -98,6 +98,11 @@ jobs:
           print("S03_BROKER_HISTORY_FAILURE_CLASS="+("COMPILER" if codes else "TEST" if "test result: FAILED" in data else "OTHER"))
           for value in codes[:4]:
               print("S03_BROKER_HISTORY_RUST_ERROR_CODE="+value)
+          # Fixed allowlist: never export compiler messages, test names,
+          # user/owner text or arbitrary paths from private source.
+          for file, line in re.findall(r"(?m)^\\s*-->\\s+(crates/noerith-broker/(?:src/runtime\\.rs|tests/s03_controlled_release\\.rs)):(\\d{1,5}):\\d{1,4}", data)[:6]:
+              kind="RUNTIME" if "/src/" in file else "TEST"
+              print("S03_BROKER_RUST_ERROR_LOCATION="+kind+":"+line)
           PY
             exit 1
           fi
