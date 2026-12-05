@@ -50,17 +50,61 @@ jobs:
           # it creates/inspects/starts/observes/removes separate synthetic
           # containers under the exact project preregistered security profile.
           # Results and raw output remain inside encrypted private evidence.
-          if ! python3 tools/verify_linux_oci_sandbox.py \
-              --real-run \
-              --image "$PINNED_IMAGE" \
-              --expected-source-revision "$TARGET_SHA" \
-              --output-dir "$LOGDIR/real-oci-evidence" \
+          # An allowlisted wrapper instruments only fixed internal STAGE
+          # names. It calls the unchanged original verifier's actual main()
+          # and stores all private stdout, stderr and probe records encrypted.
+          cat >"$LOGDIR/real-oci-stage-wrapper.py" <<'PY'
+          import importlib.util,pathlib,sys
+          source=pathlib.Path(sys.argv[1])
+          image,revision,evidence=sys.argv[2:5]
+          spec=importlib.util.spec_from_file_location("noerith_real_source_private",source)
+          if spec is None or spec.loader is None:
+              raise RuntimeError("source module unavailable")
+          module=importlib.util.module_from_spec(spec)
+          sys.modules[spec.name]=module
+          spec.loader.exec_module(module)
+          stage_names={
+              "_load_preregistered_experiment":"PREREGISTRATION",
+              "_runtime_identity":"RUNTIME_IDENTITY",
+              "_image_identity":"PINNED_IMAGE",
+              "_compile_runtime_harness":"RUST_HARNESS",
+              "_assert_profile_observed":"PRESTART_PROFILE",
+              "_require_baseline":"BASELINE",
+              "_require_network_blocked":"NETWORK",
+              "_require_pid_pressure":"PIDS",
+              "_require_memory_pressure":"MEMORY",
+              "_require_forced_failure_cleanup":"CLEANUP",
+          }
+          def instrument(original,code):
+              def run(*args,**kwargs):
+                  print("S05_REAL_STAGE="+code,flush=True)
+                  return original(*args,**kwargs)
+              return run
+          for name,code in stage_names.items():
+              if hasattr(module,name):
+                  setattr(module,name,instrument(getattr(module,name),code))
+          original_harness=module._run_harness
+          container_index=[0]
+          def observed_harness(*args,**kwargs):
+              container_index[0]+=1
+              print("S05_REAL_STAGE=CONTAINER_"+str(container_index[0]),flush=True)
+              return original_harness(*args,**kwargs)
+          module._run_harness=observed_harness
+          sys.argv=[str(source),"--real-run","--image",image,
+                    "--expected-source-revision",revision,"--output-dir",evidence]
+          raise SystemExit(module.main())
+          PY
+          if ! python3 "$LOGDIR/real-oci-stage-wrapper.py" \
+              "$ROOT/tools/verify_linux_oci_sandbox.py" \
+              "$PINNED_IMAGE" "$TARGET_SHA" "$LOGDIR/real-oci-evidence" \
               >"$LOGDIR/real-oci-result.json" \
               2>"$LOGDIR/real-oci-stderr.log"; then
             echo "S05_REAL_OCI=FAIL"
             python3 - "$LOGDIR/real-oci-result.json" "$LOGDIR/real-oci-stderr.log" <<'PY'
           import pathlib,sys
           text="\n".join(pathlib.Path(name).read_text(errors="replace") for name in sys.argv[1:])
+          stages=__import__("re").findall(r"(?m)^S05_REAL_STAGE=(PREREGISTRATION|RUNTIME_IDENTITY|PINNED_IMAGE|RUST_HARNESS|PRESTART_PROFILE|BASELINE|NETWORK|PIDS|MEMORY|CLEANUP|CONTAINER_[1-5])$",text)
+          print("S05_REAL_FAILED_STAGE="+(stages[-1] if stages else "INITIALIZATION"))
           if "preregistered" in text:
               kind="PREREGISTRATION"
           elif "image" in text.lower() and "identity" in text.lower():
