@@ -142,6 +142,11 @@ jobs:
           for line in sorted(set(re.findall(r"runtime_boundary_tests\.rs:([0-9]{1,5}):[0-9]{1,4}",data)))[:8]:
               print("S05_ENTRYPOINT_PANIC_LINE="+line)
           names=re.findall(r"(?m)^fn\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(",pathlib.Path(sys.argv[2]).read_text())
+          print("S05_ENTRYPOINT_SOURCE_FUNCTION_COUNT="+str(len(names)))
+          for name in tests[:8]:
+              short=name.rsplit("::",1)[-1]
+              print("S05_ENTRYPOINT_FAILED_SHORT_SHA256_16="+hashlib.sha256(short.encode()).hexdigest()[:16])
+              print("S05_ENTRYPOINT_FAILED_SHORT_LENGTH="+str(len(short)))
           for name in tests[:8]:
               short=name.rsplit("::",1)[-1]
               if short in names:
