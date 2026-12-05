@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: 17b9a77b47ccb14648cce12e489dc0f65b56e228
+      TARGET_SHA: c4a13d25718f7977231963ed73355b0285293b3e
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -89,7 +89,7 @@ jobs:
           # Actual encrypted S03 broker/provider smoke with a forged second
           # finalized row, separate from earlier effects-only history tests.
           # No private source or panic text may enter the public workflow log.
-          if ! cargo test --locked -p noerith-broker --test s03_controlled_release genuine_broker_history_requires_same_stable_intent_set_in_both_sqlcipher_ledgers >"$LOGDIR/s03-broker-history-focused.log" 2>&1; then
+          if ! cargo test --locked -p noerith-broker --test s03_controlled_release genuine_broker_history >"$LOGDIR/s03-broker-history-focused.log" 2>&1; then
             echo "SOURCE_PRIVATE_S03_BROKER_HISTORY=FAIL"
             python3 - "$LOGDIR/s03-broker-history-focused.log" <<'PY'
           import pathlib,re,sys
