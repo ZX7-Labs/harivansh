@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: 882c4965232fd0c34432c737c35e66e4d12eb3de
+      TARGET_SHA: 29f69bbf43a2e4a3a1fbaa18af2c4a6a2b95f89c
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -122,9 +122,9 @@ jobs:
             python3 - "$LOGDIR/transport-capture-focused.log" <<'PY'
           import hashlib,pathlib,re,sys
           data=pathlib.Path(sys.argv[1]).read_text(errors="replace")
-          for test in re.findall(r"(?m)^test\\s+([A-Za-z0-9_:]+)\\s+\\.\\.\\.\\s+FAILED\\s*$",data)[:8]:
+          for test in re.findall(r"(?m)^test\s+([A-Za-z0-9_:]+)\s+\.\.\.\s+FAILED\s*$",data)[:8]:
               print("TRANSPORT_CAPTURE_FAILED_TEST_SHA256_16="+hashlib.sha256(test.encode()).hexdigest()[:16])
-          for code in sorted(set(re.findall(r"\\berror\\[(E[0-9]{4})\\]",data)))[:8]:
+          for code in sorted(set(re.findall(r"\berror\[(E[0-9]{4})\]",data)))[:8]:
               print("TRANSPORT_CAPTURE_COMPILER_CODE="+code)
           print("TRANSPORT_CAPTURE_FAILURE_CLASS="+(
               "RUST_COMPILER" if "error[E" in data else
