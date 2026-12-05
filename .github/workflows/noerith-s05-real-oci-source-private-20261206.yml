@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
-      TARGET_SHA: facc47474eb32b0082f9ac3babd0afe3ec961453
+      TARGET_SHA: 54b4f0900b923dbed5d9a4fc1c9a904d6cc2e61f
       PINNED_IMAGE: rust@sha256:ff521445a372125ed4f76e1453a1f8098f2d05332d1601d30db1c1f62757e730
       CARGO_TERM_COLOR: never
       PYTHONDONTWRITEBYTECODE: "1"
@@ -40,6 +40,22 @@ jobs:
           cd "$ROOT"
           test -z "$(git status --porcelain)"
           echo "S05_REAL_SOURCE_CUSTODY_PRE=PASS"
+          # Native source-exact Rust unit+adversarial integration first.
+          # Never spend Docker provision/runtime time if compile/format or
+          # a fail-closed S05 host trust rule is already broken.
+          if ! python3 tools/verify_isolated_std_crate.py crates/noerith-sandbox-oci >"$LOGDIR/isolated-s05-native.log" 2>&1; then
+            echo "S05_REAL_NATIVE_ISOLATED=FAIL"
+            python3 - "$LOGDIR/isolated-s05-native.log" <<'PY'
+          import pathlib,re,sys
+          content=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          codes=sorted(set(re.findall(r"error\[(E[0-9]{4})\]",content)))
+          print("S05_REAL_NATIVE_FAILURE_CLASS="+("COMPILER" if codes else "TEST" if "test result: FAILED" in content else "OTHER"))
+          for code in codes[:4]:
+              print("S05_REAL_NATIVE_RUST_ERROR_CODE="+code)
+          PY
+            exit 1
+          fi
+          echo "S05_REAL_NATIVE_ISOLATED=PASS"
           # Provision exactly the preregistered content-addressed synthetic
           # image OUTSIDE the final offline sandbox; container uses pull=never.
           # No checkout path, credential, host file, environment secret or
