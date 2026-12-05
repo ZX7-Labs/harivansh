@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: 654c9788048c973e7548704a4ae1fab5e30ae2ed
+      TARGET_SHA: ef9fbe981fdcaa0eba131a8af0e5a6e1ee549d5c
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -59,15 +59,15 @@ jobs:
           # Early source-free isolated-Rustfmt diagnostics, BEFORE expensive
           # native/model gates. Only copy-ranges/hashes leave the private
           # checkout; discard formatted working-tree bytes before executing.
-          if rustfmt --edition 2024 crates/noerith-sandbox-oci/src/lib.rs crates/noerith-sandbox-oci/src/runtime_boundary_tests.rs crates/noerith-sandbox-oci/tests/offline_plan.rs crates/noerith-effects/src/dispatch_attempt.rs crates/noerith-effects/tests/dispatch_attempt_contract.rs >"$LOGDIR/isolated-format-generation.log" 2>&1; then
-            for file in crates/noerith-sandbox-oci/src/lib.rs crates/noerith-sandbox-oci/src/runtime_boundary_tests.rs crates/noerith-sandbox-oci/tests/offline_plan.rs crates/noerith-effects/src/dispatch_attempt.rs crates/noerith-effects/tests/dispatch_attempt_contract.rs; do
+          if rustfmt --edition 2024 crates/noerith-sandbox-oci/src/lib.rs crates/noerith-sandbox-oci/src/runtime_boundary_tests.rs crates/noerith-sandbox-oci/tests/offline_plan.rs crates/noerith-effects/src/dispatch_attempt.rs crates/noerith-effects/tests/dispatch_attempt_contract.rs crates/noerith-broker/src/runtime.rs crates/noerith-broker/src/source_bound_runtime.rs crates/noerith-broker/tests/s03_controlled_release.rs >"$LOGDIR/isolated-format-generation.log" 2>&1; then
+            for file in crates/noerith-sandbox-oci/src/lib.rs crates/noerith-sandbox-oci/src/runtime_boundary_tests.rs crates/noerith-sandbox-oci/tests/offline_plan.rs crates/noerith-effects/src/dispatch_attempt.rs crates/noerith-effects/tests/dispatch_attempt_contract.rs crates/noerith-broker/src/runtime.rs crates/noerith-broker/src/source_bound_runtime.rs crates/noerith-broker/tests/s03_controlled_release.rs; do
               python3 "$GITHUB_WORKSPACE/scripts/noerith-format-recipe.py" \
                 --source-root "$ROOT" --file "$file" --expected-revision "$TARGET_SHA"
             done
           else
             echo "ISOLATED_FORMAT_RECIPE=UNAVAILABLE"
           fi
-          git restore --source=HEAD --worktree -- crates/noerith-sandbox-oci/src/lib.rs crates/noerith-sandbox-oci/src/runtime_boundary_tests.rs crates/noerith-sandbox-oci/tests/offline_plan.rs crates/noerith-effects/src/dispatch_attempt.rs crates/noerith-effects/tests/dispatch_attempt_contract.rs
+          git restore --source=HEAD --worktree -- crates/noerith-sandbox-oci/src/lib.rs crates/noerith-sandbox-oci/src/runtime_boundary_tests.rs crates/noerith-sandbox-oci/tests/offline_plan.rs crates/noerith-effects/src/dispatch_attempt.rs crates/noerith-effects/tests/dispatch_attempt_contract.rs crates/noerith-broker/src/runtime.rs crates/noerith-broker/src/source_bound_runtime.rs crates/noerith-broker/tests/s03_controlled_release.rs
           git diff --exit-code --quiet
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
           # Test-first S03 RED/GREEN on one original encrypted effect-attempt
