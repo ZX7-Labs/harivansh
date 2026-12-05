@@ -145,10 +145,23 @@ jobs:
               for span in item.get("spans") or []:
                   path = span.get("file_name", "")
                   line = span.get("line_start", 0)
-                  if span.get("is_primary") and path in allowed and isinstance(line, int) and 1 <= line <= 10000:
-                      witness = (code, path, line)
+                  # Cargo reports Rust module paths relative to the crate
+                  # root ("src/file.rs") as well as repository-root paths.
+                  # Emit ONLY an existing allowlisted repository path. Never
+                  # echo an arbitrary private compiler path or source text.
+                  safe_path = path if path in allowed else None
+                  if safe_path is None and isinstance(path, str):
+                      matches = [
+                          candidate for candidate in allowed
+                          if candidate.endswith("/" + path)
+                          or path.endswith("/" + candidate)
+                      ]
+                      if len(matches) == 1:
+                          safe_path = matches[0]
+                  if span.get("is_primary") and safe_path and isinstance(line, int) and 1 <= line <= 10000:
+                      witness = (code, safe_path, line)
                       if witness not in seen:
-                          print("SOURCE_PRIVATE_NATIVE_TEST_DIAG=" + code + "@" + path + ":" + str(line))
+                          print("SOURCE_PRIVATE_NATIVE_TEST_DIAG=" + code + "@" + safe_path + ":" + str(line))
                           seen.add(witness)
                       break
                   if span.get("is_primary") and re.fullmatch(
