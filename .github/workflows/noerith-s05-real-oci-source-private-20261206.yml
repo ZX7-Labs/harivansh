@@ -1,0 +1,112 @@
+name: NOERITH S05 original real OCI source-private qualification
+on:
+  push:
+    branches: [build/noerith-q03-isolated-verification-20261018]
+    paths: [.github/workflows/noerith-s05-real-oci-source-private-20261206.yml]
+permissions:
+  contents: read
+jobs:
+  exact-s05-real-oci:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      TARGET_SHA: 7c4f374403aebdbea93b6dfac6422dc9e2175771
+      PINNED_IMAGE: rust@sha256:ff521445a372125ed4f76e1453a1f8098f2d05332d1601d30db1c1f62757e730
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify existing source-free private bridge contract
+        run: bash tests/test-noerith-relay-contract.sh
+      - name: Read-only original exact private checkout
+        env:
+          PRIVATE_READ_TOKEN: ${{ secrets.PRIVATE_READ_TOKEN }}
+        run: bash scripts/checkout-noerith-private.sh
+      - name: Execute actual kernel and Docker OCI adversarial experiment
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/noerith-private-source"
+          LOGDIR="$RUNNER_TEMP/noerith-s05-real-private-diagnostics"
+          mkdir -p -m 700 "$LOGDIR"
+          test "$(git -C "$ROOT" rev-parse HEAD)" = "$TARGET_SHA"
+          if ! rustup toolchain install 1.98.1 --profile minimal --no-self-update >"$LOGDIR/toolchain-bootstrap.log" 2>&1; then
+            echo "S05_REAL_TOOLCHAIN=BLOCKED"
+            exit 1
+          fi
+          export RUSTUP_TOOLCHAIN=1.98.1
+          cd "$ROOT"
+          # Provision exactly the preregistered content-addressed synthetic
+          # image OUTSIDE the final offline sandbox; container uses pull=never.
+          # No checkout path, credential, host file, environment secret or
+          # daemon socket is passed into the sandbox container.
+          if ! docker pull "$PINNED_IMAGE" >"$LOGDIR/image-pull.log" 2>&1; then
+            echo "S05_REAL_IMAGE_PROVISION=BLOCKED"
+            exit 1
+          fi
+          echo "S05_REAL_IMAGE_PROVISION=PASS"
+          # This is the original native Rust runtime + REAL Docker daemon;
+          # it creates/inspects/starts/observes/removes separate synthetic
+          # containers under the exact project preregistered security profile.
+          # Results and raw output remain inside encrypted private evidence.
+          if ! python3 tools/verify_linux_oci_sandbox.py \
+              --real-run \
+              --image "$PINNED_IMAGE" \
+              --expected-source-revision "$TARGET_SHA" \
+              --output-dir "$LOGDIR/real-oci-evidence" \
+              >"$LOGDIR/real-oci-result.json" \
+              2>"$LOGDIR/real-oci-stderr.log"; then
+            echo "S05_REAL_OCI=FAIL"
+            python3 - "$LOGDIR/real-oci-result.json" "$LOGDIR/real-oci-stderr.log" <<'PY'
+          import pathlib,sys
+          text="\n".join(pathlib.Path(name).read_text(errors="replace") for name in sys.argv[1:])
+          if "preregistered" in text:
+              kind="PREREGISTRATION"
+          elif "image" in text.lower() and "identity" in text.lower():
+              kind="IMAGE_IDENTITY"
+          elif "Docker" in text or "docker" in text:
+              kind="DOCKER_OR_RUNTIME"
+          elif "profile" in text or "mount" in text or "entrypoint" in text:
+              kind="PROFILE_ATTESTATION"
+          elif "cleanup" in text or "teardown" in text:
+              kind="CLEANUP"
+          elif "memory" in text or "pid" in text:
+              kind="RESOURCE_LIMIT"
+          else:
+              kind="OTHER"
+          print("S05_REAL_OCI_FAILURE_CLASS="+kind)
+          PY
+            exit 1
+          fi
+          echo "S05_REAL_OCI=PASS"
+          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          test -z "$(git status --porcelain)"
+          echo "S05_REAL_SOURCE_CUSTODY=PASS"
+      - name: Encrypt raw private OCI qualification evidence
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          LOGDIR="$RUNNER_TEMP/noerith-s05-real-private-diagnostics"
+          mkdir -p -m 700 "$LOGDIR"
+          tar -C "$LOGDIR" -cf "$RUNNER_TEMP/noerith-s05-real-diagnostics.tar" .
+          openssl cms -encrypt -aes-256-gcm -binary \
+            -in "$RUNNER_TEMP/noerith-s05-real-diagnostics.tar" \
+            -out "$RUNNER_TEMP/noerith-s05-real-diagnostics.cms" \
+            -outform DER \
+            "$GITHUB_WORKSPACE/certs/noerith-consolidation-20261025.pem" \
+            >"$RUNNER_TEMP/noerith-s05-real-encryption.log" 2>&1
+          test -s "$RUNNER_TEMP/noerith-s05-real-diagnostics.cms"
+          echo "S05_REAL_PRIVATE_DIAGNOSTICS_CIPHERTEXT=READY"
+      - name: Upload ciphertext only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: noerith-s05-real-oci-encrypted-diagnostics
+          path: ${{ runner.temp }}/noerith-s05-real-diagnostics.cms
+          if-no-files-found: error
+          retention-days: 1
+      - name: Remove ephemeral checkout and all plaintext OCI evidence
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/noerith-private-source" "$RUNNER_TEMP/noerith-s05-real-private-diagnostics" "$RUNNER_TEMP/noerith-s05-real-diagnostics.tar"
