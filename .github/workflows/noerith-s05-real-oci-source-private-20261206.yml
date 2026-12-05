@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
-      TARGET_SHA: 54b4f0900b923dbed5d9a4fc1c9a904d6cc2e61f
+      TARGET_SHA: cf30685de5df6c34c4c49d3e0e0d862a6c45e30a
       PINNED_IMAGE: rust@sha256:ff521445a372125ed4f76e1453a1f8098f2d05332d1601d30db1c1f62757e730
       CARGO_TERM_COLOR: never
       PYTHONDONTWRITEBYTECODE: "1"
@@ -40,6 +40,19 @@ jobs:
           cd "$ROOT"
           test -z "$(git status --porcelain)"
           echo "S05_REAL_SOURCE_CUSTODY_PRE=PASS"
+          # Immutable, source-private Rustfmt attestation before native
+          # isolated test. The only public output is the existing bounded
+          # SHA256 copy-range recipe; never emit private formatted source.
+          if rustfmt --edition 2024 crates/noerith-sandbox-oci/src/lib.rs crates/noerith-sandbox-oci/src/runtime_boundary_tests.rs crates/noerith-sandbox-oci/tests/offline_plan.rs >"$LOGDIR/s05-rustfmt-generation.log" 2>&1; then
+            for file in crates/noerith-sandbox-oci/src/lib.rs crates/noerith-sandbox-oci/src/runtime_boundary_tests.rs crates/noerith-sandbox-oci/tests/offline_plan.rs; do
+              python3 "$GITHUB_WORKSPACE/scripts/noerith-format-recipe.py" \
+                --source-root "$ROOT" --file "$file" --expected-revision "$TARGET_SHA"
+            done
+          else
+            echo "S05_SOURCE_PRIVATE_FORMAT_RECIPE=UNAVAILABLE"
+          fi
+          git restore --source=HEAD --worktree -- crates/noerith-sandbox-oci/src/lib.rs crates/noerith-sandbox-oci/src/runtime_boundary_tests.rs crates/noerith-sandbox-oci/tests/offline_plan.rs
+          test -z "$(git status --porcelain)"
           # Native source-exact Rust unit+adversarial integration first.
           # Never spend Docker provision/runtime time if compile/format or
           # a fail-closed S05 host trust rule is already broken.
