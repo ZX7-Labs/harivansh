@@ -74,11 +74,16 @@ jobs:
               "_require_pid_pressure":"PIDS",
               "_require_memory_pressure":"MEMORY",
               "_require_forced_failure_cleanup":"CLEANUP",
+              "_validate_evidence_files":"EVIDENCE_TREE",
+              "_validate_evidence_classes":"EVIDENCE_CLASSES",
+              "validate_qualification_package":"PACKAGE",
           }
           def instrument(original,code):
               def run(*args,**kwargs):
                   print("S05_REAL_STAGE="+code,flush=True)
-                  return original(*args,**kwargs)
+                  result=original(*args,**kwargs)
+                  print("S05_REAL_STAGE_PASS="+code,flush=True)
+                  return result
               return run
           for name,code in stage_names.items():
               if hasattr(module,name):
@@ -103,8 +108,10 @@ jobs:
             python3 - "$LOGDIR/real-oci-result.json" "$LOGDIR/real-oci-stderr.log" <<'PY'
           import pathlib,sys
           text="\n".join(pathlib.Path(name).read_text(errors="replace") for name in sys.argv[1:])
-          stages=__import__("re").findall(r"(?m)^S05_REAL_STAGE=(PREREGISTRATION|RUNTIME_IDENTITY|PINNED_IMAGE|RUST_HARNESS|PRESTART_PROFILE|BASELINE|NETWORK|PIDS|MEMORY|CLEANUP|CONTAINER_[1-5])$",text)
+          stages=__import__("re").findall(r"(?m)^S05_REAL_STAGE=(PREREGISTRATION|RUNTIME_IDENTITY|PINNED_IMAGE|RUST_HARNESS|PRESTART_PROFILE|BASELINE|NETWORK|PIDS|MEMORY|CLEANUP|EVIDENCE_TREE|EVIDENCE_CLASSES|PACKAGE|CONTAINER_[1-5])$",text)
           print("S05_REAL_FAILED_STAGE="+(stages[-1] if stages else "INITIALIZATION"))
+          successes=__import__("re").findall(r"(?m)^S05_REAL_STAGE_PASS=(PREREGISTRATION|RUNTIME_IDENTITY|PINNED_IMAGE|RUST_HARNESS|PRESTART_PROFILE|BASELINE|NETWORK|PIDS|MEMORY|CLEANUP|EVIDENCE_TREE|EVIDENCE_CLASSES|PACKAGE|CONTAINER_[1-5])$",text)
+          print("S05_REAL_LAST_COMPLETED_STAGE="+(successes[-1] if successes else "NONE"))
           if "preregistered" in text:
               kind="PREREGISTRATION"
           elif "image" in text.lower() and "identity" in text.lower():
