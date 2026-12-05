@@ -191,7 +191,10 @@ jobs:
               "crates/noerith-model-linux/src/signed_file_admission.rs",
               "crates/noerith-model-linux/src/unix_text_output.rs",
               "crates/noerith-model-linux/src/loaded_single_file.rs",
+              "crates/noerith-model-linux/src/owner_session.rs",
+              "crates/noerith-model-linux/src/source_output_fence.rs",
               "crates/noerith-model-local/src/model_execution.rs",
+              "crates/noerith-storage/tests/s02_opened_text_file.rs",
           }
           seen = set()
           for row in pathlib.Path(sys.argv[1]).read_text(errors="replace").splitlines():
@@ -242,7 +245,10 @@ jobs:
               "crates/noerith-model-linux/src/signed_file_admission.rs",
               "crates/noerith-model-linux/src/unix_text_output.rs",
               "crates/noerith-model-linux/src/loaded_single_file.rs",
+              "crates/noerith-model-linux/src/owner_session.rs",
+              "crates/noerith-model-linux/src/source_output_fence.rs",
               "crates/noerith-model-local/src/model_execution.rs",
+              "crates/noerith-storage/tests/s02_opened_text_file.rs",
           }
           seen = set()
           for row in pathlib.Path(sys.argv[1]).read_text(errors="replace").splitlines():
