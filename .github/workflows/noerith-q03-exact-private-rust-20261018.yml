@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: 52edeb95b0ded679df903e9e068bef1041a8c10f
+      TARGET_SHA: 0ecb5ed11d9ce73790110b937747e5eb50f6ac08
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -107,6 +107,23 @@ jobs:
             exit 1
           fi
           echo "SOURCE_PRIVATE_S03_BROKER_HISTORY=PASS"
+          # Canonical S03 effect/work scope MUST NOT be forged as a
+          # locally cancellable S07 no-effects task. Real SQLCipher
+          # integration test runs BEFORE format and expensive model gates.
+          if ! cargo test --locked -p noerith-effects --test s03_foundation canonical_external_effects_never_admit_reserved_local_only_work_scope >"$LOGDIR/s03-local-only-scope-native.log" 2>&1; then
+            echo "SOURCE_PRIVATE_S03_LOCAL_ONLY_SCOPE=FAIL"
+            python3 - "$LOGDIR/s03-local-only-scope-native.log" <<'PY'
+          import pathlib,re,sys
+          data=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          codes=sorted(set(re.findall(r"error\[(E[0-9]{4})\]",data)))
+          classification="COMPILER" if codes else "TEST" if "test result: FAILED" in data else "OTHER"
+          print("S03_LOCAL_ONLY_SCOPE_FAILURE_CLASS="+classification)
+          for code in codes[:4]:
+              print("S03_LOCAL_ONLY_SCOPE_RUST_ERROR_CODE="+code)
+          PY
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_S03_LOCAL_ONLY_SCOPE=PASS"
           # Cheap exact pinned-toolchain gate BEFORE real GGUF C++/Rust,
           # workspace build, provider work and all inherited security suites.
           # A formatting failure is not eligible for full qualification; the
