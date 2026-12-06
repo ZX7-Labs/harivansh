@@ -270,6 +270,23 @@ jobs:
                           expected_cmd=json.dumps(["-lc",baseline],separators=(",",":"),ensure_ascii=False)
                           expected_cmd=expected_cmd.replace("<","\\u003c").replace(">","\\u003e").replace("&","\\u0026")
                           expected[23]=expected_cmd
+                          # The original encrypted image and command remain
+                          # unmodified. Tell whether Docker merely chose a
+                          # different JSON spelling or ACTUALLY changed argv;
+                          # report only booleans/counts, never raw command.
+                          try:
+                              decoded=json.loads(values[23]) if len(values)>23 else None
+                              semantic_same=(decoded==["-lc",baseline])
+                              argcount=len(decoded) if isinstance(decoded,list) else 0
+                          except (ValueError,TypeError):
+                              semantic_same=False
+                              argcount=0
+                          print("S05_DIAG_CMD_JSON_VALID="+("PASS" if isinstance(decoded,list) else "FAIL"))
+                          print("S05_DIAG_CMD_SEMANTIC_EQUAL="+("PASS" if semantic_same else "FAIL"))
+                          print("S05_DIAG_CMD_ARG_COUNT="+str(argcount))
+                          print("S05_DIAG_CMD_CANONICAL_LENGTH_DELTA="+str(len(values[23])-len(expected_cmd)))
+                          print("S05_DIAG_CMD_EXPECTED_HTML_ESCAPE_COUNT="+str(expected_cmd.count(r"\\u003c")+expected_cmd.count(r"\\u003e")+expected_cmd.count(r"\\u0026")))
+                          print("S05_DIAG_CMD_OBSERVED_HTML_ESCAPE_COUNT="+str(values[23].count(r"\\u003c")+values[23].count(r"\\u003e")+values[23].count(r"\\u0026")))
                           mismatches=[i for i,value in enumerate(values) if i in expected and value!=expected[i]]
                           # A map order change is not proof of a security
                           # profile mismatch, but source requires exact
