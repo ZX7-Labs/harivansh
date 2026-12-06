@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
-      TARGET_SHA: 617ed3aa17d653e711c3cc2c6d12abee84e17a43
+      TARGET_SHA: d3b3da6ceac8ee302749d761b32d3c06a373bede
       PYTHONDONTWRITEBYTECODE: "1"
       CARGO_TERM_COLOR: never
     steps:
@@ -242,6 +242,30 @@ jobs:
             exit 1
           fi
           echo "SOURCE_PRIVATE_WORK_DATABASE_CUSTODY=PASS"
+          # Source-private genuine SQLCipher unit falsifier for a WORK keystore
+          # which substitutes a WAL sidecar while keeping main inode constant.
+          # Test is crate-private and NOT built by --test integration targets.
+          if ! timeout 600 cargo test --locked -p noerith-storage --lib \
+              work_key_callback_path_identity_tests -- --test-threads=1 \
+              >"$LOGDIR/q03-work-wal-sidecar-custody.log" 2>&1; then
+            echo "SOURCE_PRIVATE_WORK_WAL_IDENTITY=FAIL"
+            python3 - "$LOGDIR/q03-work-wal-sidecar-custody.log" <<'PY'
+          import pathlib,re,sys
+          raw=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          errors=sorted(set(re.findall(r"error\[(E[0-9]{4})\]",raw)))
+          print("SOURCE_PRIVATE_WORK_WAL_RUST_ERROR_COUNT="+str(len(errors)))
+          for code in errors[:5]: print("SOURCE_PRIVATE_WORK_WAL_RUST_ERROR_CODE="+code)
+          print("SOURCE_PRIVATE_WORK_WAL_FAILURE_CLASS="+
+                ("COMPILER" if errors else "TEST" if "test result: FAILED" in raw else "OTHER"))
+          PY
+            exit 1
+          fi
+          if ! grep -Eq 'test result: ok\. 1 passed; 0 failed;' \
+              "$LOGDIR/q03-work-wal-sidecar-custody.log"; then
+            echo "SOURCE_PRIVATE_WORK_WAL_IDENTITY=ZERO_OR_WRONG_MATCH"
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_WORK_WAL_IDENTITY=PASS"
           if ! timeout 600 cargo test --locked -p noerith-effects \
               --test s03_s04_observed_work_bridge -- --test-threads=1 \
               >"$LOGDIR/s03-s04-observation-tests.log" 2>&1; then
