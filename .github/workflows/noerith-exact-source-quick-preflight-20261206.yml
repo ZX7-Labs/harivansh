@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
-      TARGET_SHA: 2d0c44c6c1413183941bef43af84067230b0780a
+      TARGET_SHA: 9aebc2a5683a4a48f53d6fe8438b35e1921f6c7e
       PYTHONDONTWRITEBYTECODE: "1"
       CARGO_TERM_COLOR: never
     steps:
@@ -183,7 +183,7 @@ jobs:
           PY
             exit 1
           fi
-          if ! grep -Eq 'test result: ok\. 14 passed; 0 failed;' \
+          if ! grep -Eq 'test result: ok\. 15 passed; 0 failed;' \
               "$LOGDIR/q03-work-offline-inspection.log"; then
             echo "SOURCE_PRIVATE_WORK_INSPECTION=ZERO_OR_WRONG_MATCH"
             exit 1
