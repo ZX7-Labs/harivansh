@@ -1,0 +1,103 @@
+name: NOERITH S05 exact private bounded native diagnostic
+on:
+  push:
+    branches: [build/noerith-q03-isolated-verification-20261018]
+    paths: [.github/workflows/noerith-s05-focused-failure-triage-20261206.yml]
+permissions:
+  contents: read
+jobs:
+  exact-s05-focused-diagnostic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      TARGET_SHA: 844d8a110b20cb8e914770676792f0c6341385b8
+      CARGO_TERM_COLOR: never
+      CARGO_NET_OFFLINE: "true"
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify bridge and source custody
+        env:
+          PRIVATE_READ_TOKEN: ${{ secrets.PRIVATE_READ_TOKEN }}
+        run: |
+          set -euo pipefail
+          bash tests/test-noerith-relay-contract.sh
+          bash scripts/checkout-noerith-private.sh
+          test "$(git -C "$RUNNER_TEMP/noerith-private-source" rev-parse HEAD)" = "$TARGET_SHA"
+      - name: Reproduce S05 isolated tests with strict finite per-test bound
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/noerith-private-source"
+          DIAG="$RUNNER_TEMP/noerith-s05-triage-diagnostics"
+          WORK="$RUNNER_TEMP/noerith-s05-standalone"
+          mkdir -p -m 700 "$DIAG" "$WORK"
+          if ! rustup toolchain install 1.98.1 --profile minimal --component clippy --component rustfmt --no-self-update >"$DIAG/bootstrap.log" 2>&1; then
+            echo "SOURCE_PRIVATE_S05_TRIAGE_TOOLCHAIN=BLOCKED"
+            exit 1
+          fi
+          export RUSTUP_TOOLCHAIN=1.98.1
+          python3 - "$ROOT" "$WORK" <<'PY'
+          import pathlib,shutil,sys,tomllib
+          root=pathlib.Path(sys.argv[1]); target=pathlib.Path(sys.argv[2])
+          cargo=tomllib.loads((root/"Cargo.toml").read_text())
+          manifest=tomllib.loads((root/"crates/noerith-sandbox-oci/Cargo.toml").read_text())
+          fields=cargo["workspace"]["package"]
+          package=manifest["package"]
+          for prop in ["version","edition","rust-version","publish"]:
+              assert package[prop]=={"workspace":True}
+          assert all(not manifest.get(k) for k in ["dependencies","dev-dependencies","build-dependencies"])
+          shutil.copytree(root/"crates/noerith-sandbox-oci/src",target/"src")
+          shutil.copytree(root/"crates/noerith-sandbox-oci/tests",target/"tests")
+          data="[package]\nname=\"noerith-sandbox-oci\"\n"
+          for prop in ["version","edition","rust-version"]:
+              data+=prop+"="+repr(fields[prop]).replace("'",'"')+"\n"
+          data+="publish=false\n[dependencies]\n"
+          (target/"Cargo.toml").write_text(data)
+          PY
+          for scenario in new-original-stdout prior-runtime-unavailable; do
+            case "$scenario" in
+              new-original-stdout) testname=runtime_boundary_tests::exact_oci_output_candidate_requires_completed_clean_local_utf8_with_no_truncation ;;
+              prior-runtime-unavailable) testname=runtime_boundary_tests::missing_docker_executable_is_runtime_unavailable ;;
+            esac
+            set +e
+            timeout 150 cargo test --offline --manifest-path "$WORK/Cargo.toml" --lib "$testname" -- --exact --test-threads=1 >"$DIAG/$scenario.log" 2>&1
+            result=$?
+            set -e
+            if [ "$result" -eq 0 ] && grep -Fq "1 passed; 0 failed" "$DIAG/$scenario.log"; then
+              echo "SOURCE_PRIVATE_S05_TRIAGE_$scenario=PASS"
+            else
+              echo "SOURCE_PRIVATE_S05_TRIAGE_$scenario=FAIL"
+              SRC_DIAG="$DIAG/$scenario.log" python3 - <<'PY'
+          import hashlib,os,pathlib,re
+          raw=pathlib.Path(os.environ["SRC_DIAG"]).read_text(errors="replace")
+          print("SOURCE_PRIVATE_S05_TRIAGE_TIMEOUT="+str("timed out" in raw.lower()))
+          for token in ["running 1 test", "test result: FAILED", "could not compile", "Permission denied", "No such file or directory", "panic", "assertion", "WouldBlock"]:
+              tag=re.sub("[^A-Za-z0-9]","_",token).upper()
+              print("SOURCE_PRIVATE_S05_TRIAGE_"+tag+"="+str(token.lower() in raw.lower()).lower())
+          codes=sorted(set(re.findall("E[0-9]{4}",raw)))
+          for code in codes[:4]: print("SOURCE_PRIVATE_S05_TRIAGE_RUST_ERROR_CODE="+code)
+          locations=[]
+          for line in raw.splitlines():
+              found=re.search(r"(?:runtime_boundary_tests|lib)\.rs:([0-9]{1,5}):([0-9]{1,4})",line)
+              if found:
+                  location=found.group(0)
+                  if location not in locations: locations.append(location)
+          print("SOURCE_PRIVATE_S05_TRIAGE_LOCATION_COUNT="+str(len(locations)))
+          for location in locations[:6]: print("SOURCE_PRIVATE_S05_TRIAGE_LOCATION="+location)
+          markers=[line.strip() for line in raw.splitlines() if line.lstrip().startswith(("thread '","assertion ","error: ","warning: "))]
+          print("SOURCE_PRIVATE_S05_TRIAGE_DIAGNOSTIC_COUNT="+str(len(markers)))
+          for item in markers[:4]:
+              print("SOURCE_PRIVATE_S05_TRIAGE_DIAGNOSTIC_SHA256_16="+hashlib.sha256(item.encode()).hexdigest()[:16])
+          PY
+            fi
+          done
+          cd "$ROOT"
+          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          test -z "$(git status --porcelain)"
+          echo "SOURCE_PRIVATE_S05_TRIAGE_EXACT_SOURCE=PASS"
+      - name: Erase private code and diagnostics
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/noerith-private-source" "$RUNNER_TEMP/noerith-s05-triage-diagnostics" "$RUNNER_TEMP/noerith-s05-standalone"
