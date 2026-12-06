@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
-      TARGET_SHA: a58db30174af161bc14902835457e43045e21f64
+      TARGET_SHA: 870d670d018c38e9950eaa0e52808abc676ba5a3
       PYTHONDONTWRITEBYTECODE: "1"
       CARGO_TERM_COLOR: never
     steps:
@@ -42,6 +42,7 @@ jobs:
             crates/noerith-storage/src/work.rs
             crates/noerith-storage/src/durable_work_queue.rs
             crates/noerith-storage/tests/durable_work_queue_page.rs
+            crates/noerith-storage/tests/durable_work_page_current_authority.rs
             crates/noerith-effects/src/lib.rs
             crates/noerith-effects/src/observed_work_projection.rs
             crates/noerith-effects/tests/s03_s04_observed_work_bridge.rs
