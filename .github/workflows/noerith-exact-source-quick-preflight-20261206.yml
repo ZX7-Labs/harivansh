@@ -267,7 +267,7 @@ jobs:
           for code in codes[:5]:
               print("SOURCE_PRIVATE_ORIGINAL_OCI_CLIPPY_RUST_ERROR_CODE="+code)
           locations=[]
-          for name,line in re.findall(r"(original_local_oci(?:_integration)?\.rs):([0-9]{1,5}):[0-9]{1,5}",log):
+          for name,line in re.findall(r"((?:original_local_oci(?:_integration)?|work_snapshot_custody|local_note_provider|s03_local_note_provider)\.rs):([0-9]{1,5}):[0-9]{1,5}",log):
               loc=name+":"+line
               if loc not in locations: locations.append(loc)
           for loc in locations[:8]:
