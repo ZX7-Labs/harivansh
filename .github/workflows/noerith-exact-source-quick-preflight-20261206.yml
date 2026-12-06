@@ -156,6 +156,25 @@ jobs:
                        "InvalidQuery","SqliteFailure"):
               if kind in data:
                   print("SOURCE_PRIVATE_WORK_INSPECTION_KIND_PRESENT="+kind)
+          # Parse only the rusqlite enum's index/name/type triple and release
+          # a whitelisted PRAGMA label + SQLite storage class, never a value.
+          mismatch=re.search(
+              r'InvalidColumnType\(\s*([0-9]+),\s*"([^"]{1,64})",\s*([A-Za-z]+)\)',
+              data)
+          if mismatch:
+              column=mismatch.group(2)
+              permitted={
+                  "cipher_version","cipher_use_hmac","cipher_status","journal_mode",
+                  "page_count","page_size","user_version","quick_check","count(*)",
+                  "COUNT(*)",
+              }
+              typ=mismatch.group(3)
+              print("SOURCE_PRIVATE_WORK_INSPECTION_BAD_COLUMN="+
+                    (column if column in permitted else "OTHER"))
+              print("SOURCE_PRIVATE_WORK_INSPECTION_BAD_TYPE="+
+                    (typ if typ in {"Null","Integer","Real","Text","Blob"} else "OTHER"))
+              print("SOURCE_PRIVATE_WORK_INSPECTION_BAD_INDEX="+
+                    (mismatch.group(1) if int(mismatch.group(1)) < 8 else "OTHER"))
 
           if "foreign key mismatch" in data:
               print("SOURCE_PRIVATE_WORK_INSPECTION_FOREIGN_KEY_MISMATCH=true")
