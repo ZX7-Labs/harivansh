@@ -182,7 +182,7 @@ jobs:
           PY
             exit 1
           fi
-          if ! grep -Eq 'test result: ok\. 6 passed; 0 failed;' \
+          if ! grep -Eq 'test result: ok\. 9 passed; 0 failed;' \
               "$LOGDIR/q03-work-offline-inspection.log"; then
             echo "SOURCE_PRIVATE_WORK_INSPECTION=ZERO_OR_WRONG_MATCH"
             exit 1
