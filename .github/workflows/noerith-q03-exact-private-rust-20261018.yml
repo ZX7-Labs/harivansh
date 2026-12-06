@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: c8d761585d88aa84602b64bc07eb6c35663bd746
+      TARGET_SHA: 4e5faaf7123416a85154838afea15a8bd22c73da
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -59,15 +59,15 @@ jobs:
           # Early source-free isolated-Rustfmt diagnostics, BEFORE expensive
           # native/model gates. Only copy-ranges/hashes leave the private
           # checkout; discard formatted working-tree bytes before executing.
-          if rustfmt --edition 2024 crates/noerith-sandbox-oci/src/lib.rs crates/noerith-sandbox-oci/src/runtime_boundary_tests.rs crates/noerith-sandbox-oci/tests/offline_plan.rs crates/noerith-effects/src/dispatch_attempt.rs crates/noerith-effects/tests/dispatch_attempt_contract.rs crates/noerith-broker/src/runtime.rs crates/noerith-broker/src/source_bound_runtime.rs crates/noerith-broker/tests/s03_controlled_release.rs crates/noerith-effects/src/observed_work_projection.rs crates/noerith-effects/tests/s03_s04_observed_work_bridge.rs crates/noerith-storage/src/work.rs crates/noerith-storage/src/durable_work_queue.rs crates/noerith-storage/tests/durable_work_queue_page.rs crates/noerith-cognition/src/graph.rs >"$LOGDIR/isolated-format-generation.log" 2>&1; then
-            for file in crates/noerith-sandbox-oci/src/lib.rs crates/noerith-sandbox-oci/src/runtime_boundary_tests.rs crates/noerith-sandbox-oci/tests/offline_plan.rs crates/noerith-effects/src/dispatch_attempt.rs crates/noerith-effects/tests/dispatch_attempt_contract.rs crates/noerith-broker/src/runtime.rs crates/noerith-broker/src/source_bound_runtime.rs crates/noerith-broker/tests/s03_controlled_release.rs crates/noerith-effects/src/observed_work_projection.rs crates/noerith-effects/tests/s03_s04_observed_work_bridge.rs crates/noerith-storage/src/work.rs crates/noerith-storage/src/durable_work_queue.rs crates/noerith-storage/tests/durable_work_queue_page.rs crates/noerith-cognition/src/graph.rs; do
+          if rustfmt --edition 2024 crates/noerith-sandbox-oci/src/lib.rs crates/noerith-sandbox-oci/src/runtime_boundary_tests.rs crates/noerith-sandbox-oci/tests/offline_plan.rs crates/noerith-effects/src/dispatch_attempt.rs crates/noerith-effects/tests/dispatch_attempt_contract.rs crates/noerith-broker/src/runtime.rs crates/noerith-broker/src/source_bound_runtime.rs crates/noerith-broker/tests/s03_controlled_release.rs crates/noerith-effects/src/observed_work_projection.rs crates/noerith-effects/tests/s03_s04_observed_work_bridge.rs crates/noerith-storage/src/work.rs crates/noerith-storage/src/durable_work_queue.rs crates/noerith-storage/tests/durable_work_queue_page.rs crates/noerith-cognition/src/graph.rs crates/noerith-model-linux/src/owner_session.rs crates/noerith-model-linux/src/owner_terminal.rs crates/noerith-model-linux/src/lib.rs >"$LOGDIR/isolated-format-generation.log" 2>&1; then
+            for file in crates/noerith-sandbox-oci/src/lib.rs crates/noerith-sandbox-oci/src/runtime_boundary_tests.rs crates/noerith-sandbox-oci/tests/offline_plan.rs crates/noerith-effects/src/dispatch_attempt.rs crates/noerith-effects/tests/dispatch_attempt_contract.rs crates/noerith-broker/src/runtime.rs crates/noerith-broker/src/source_bound_runtime.rs crates/noerith-broker/tests/s03_controlled_release.rs crates/noerith-effects/src/observed_work_projection.rs crates/noerith-effects/tests/s03_s04_observed_work_bridge.rs crates/noerith-storage/src/work.rs crates/noerith-storage/src/durable_work_queue.rs crates/noerith-storage/tests/durable_work_queue_page.rs crates/noerith-cognition/src/graph.rs crates/noerith-model-linux/src/owner_session.rs crates/noerith-model-linux/src/owner_terminal.rs crates/noerith-model-linux/src/lib.rs; do
               python3 "$GITHUB_WORKSPACE/scripts/noerith-format-recipe.py" \
                 --source-root "$ROOT" --file "$file" --expected-revision "$TARGET_SHA"
             done
           else
             echo "ISOLATED_FORMAT_RECIPE=UNAVAILABLE"
           fi
-          git restore --source=HEAD --worktree -- crates/noerith-sandbox-oci/src/lib.rs crates/noerith-sandbox-oci/src/runtime_boundary_tests.rs crates/noerith-sandbox-oci/tests/offline_plan.rs crates/noerith-effects/src/dispatch_attempt.rs crates/noerith-effects/tests/dispatch_attempt_contract.rs crates/noerith-broker/src/runtime.rs crates/noerith-broker/src/source_bound_runtime.rs crates/noerith-broker/tests/s03_controlled_release.rs crates/noerith-effects/src/observed_work_projection.rs crates/noerith-effects/tests/s03_s04_observed_work_bridge.rs crates/noerith-storage/src/work.rs crates/noerith-storage/src/durable_work_queue.rs crates/noerith-storage/tests/durable_work_queue_page.rs crates/noerith-cognition/src/graph.rs
+          git restore --source=HEAD --worktree -- crates/noerith-sandbox-oci/src/lib.rs crates/noerith-sandbox-oci/src/runtime_boundary_tests.rs crates/noerith-sandbox-oci/tests/offline_plan.rs crates/noerith-effects/src/dispatch_attempt.rs crates/noerith-effects/tests/dispatch_attempt_contract.rs crates/noerith-broker/src/runtime.rs crates/noerith-broker/src/source_bound_runtime.rs crates/noerith-broker/tests/s03_controlled_release.rs crates/noerith-effects/src/observed_work_projection.rs crates/noerith-effects/tests/s03_s04_observed_work_bridge.rs crates/noerith-storage/src/work.rs crates/noerith-storage/src/durable_work_queue.rs crates/noerith-storage/tests/durable_work_queue_page.rs crates/noerith-cognition/src/graph.rs crates/noerith-model-linux/src/owner_session.rs crates/noerith-model-linux/src/owner_terminal.rs crates/noerith-model-linux/src/lib.rs
           git diff --exit-code --quiet
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
           # Cheap real-Docker qualifier SELF-TEST: source-private pure-Python
@@ -901,6 +901,17 @@ jobs:
             echo "SOURCE_PRIVATE_S07_TTY_CREATE=PASS"
           else
             echo "SOURCE_PRIVATE_S07_TTY_CREATE=FAIL"
+            status=1
+          fi
+          # Original observed task RESULT must cross the actual canonical
+          # Linux PTY with separate READ_RESULT and DISPLAY_RESULT grants.
+          # Native Rust must have linked the exact pinned llama/GGML archive
+          # and run precisely one matching real kernel test, not only a
+          # compile-only facade or untrusted task status.
+          if grep -Fqx 'NOERITH_S07_ORIGINAL_TTY_RESULT_NATIVE=PASS' "$LOGDIR/s04-pinned-header.log"; then
+            echo "SOURCE_PRIVATE_S07_TTY_RESULT=PASS"
+          else
+            echo "SOURCE_PRIVATE_S07_TTY_RESULT=FAIL"
             status=1
           fi
           # Strictly source-free failure classes; ALL raw compiler/source
