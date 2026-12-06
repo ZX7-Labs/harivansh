@@ -212,9 +212,11 @@ jobs:
             # argv, full IDs, raw stderr, environment or source. This is
             # triage, NOT a substitute for actual source verifier acceptance.
             if ! python3 - "$ROOT/crates/noerith-sandbox-oci/src/lib.rs" "$PINNED_IMAGE" <<'PY' >"$LOGDIR/s05-real-prestart-profile-triage.log" 2>&1; then
-          import json,os,pathlib,re,subprocess,sys,tempfile
-          source=pathlib.Path(sys.argv[1]).read_text()
+          import json,os,pathlib,re,subprocess,sys,tempfile,runpy
+          source_file=pathlib.Path(sys.argv[1])
+          source=source_file.read_text()
           image=sys.argv[2]
+          baseline=runpy.run_path(str(source_file.parents[3]/'tools/verify_linux_oci_sandbox.py'))['_baseline_script']()
           match=re.search(r"const PRE_START_INSPECT_FORMAT: &str = concat!\((.*?)\);",source,re.S)
           if match is None: raise SystemExit("S05_DIAG_PRESTART_FORMAT=UNAVAILABLE")
           clean="\n".join(row.split("//",1)[0] for row in match.group(1).splitlines())
@@ -238,7 +240,7 @@ jobs:
                        "--tmpfs=/tmp:rw,noexec,nosuid,nodev,size=33554432,mode=0700,uid=65532,gid=65532",
                        "--tmpfs=/work:rw,noexec,nosuid,nodev,size=33554432,mode=0700,uid=65532,gid=65532",
                        "--workdir=/work","--entrypoint=/bin/sh",
-                       "--cidfile="+cidfile,"--",image,"-lc","exit 0"]
+                       "--cidfile="+cidfile,"--",image,"-lc",baseline]
               created=command(*options)
               print("S05_DIAG_CREATE="+("PASS" if created.returncode==0 else "FAIL"))
               identifier=None
@@ -260,11 +262,14 @@ jobs:
                                     7:'134217728',8:'134217728',9:'750000000',
                                     10:'64',11:'"private"',12:'"private"',
                                     13:'""',14:'false',15:'33554432',
-                                    22:'["/bin/sh"]',23:'["-lc","exit 0"]',
+                                    22:'["/bin/sh"]',
                                     24:'"no"',25:'0',26:'"/work"'}
                           expected[16]=json.dumps({"/tmp":"rw,noexec,nosuid,nodev,size=33554432,mode=0700,uid=65532,gid=65532",
                                                    "/work":"rw,noexec,nosuid,nodev,size=33554432,mode=0700,uid=65532,gid=65532"},
                                                    separators=(",",":"),sort_keys=True)
+                          expected_cmd=json.dumps(["-lc",baseline],separators=(",",":"),ensure_ascii=False)
+                          expected_cmd=expected_cmd.replace("<","\\u003c").replace(">","\\u003e").replace("&","\\u0026")
+                          expected[23]=expected_cmd
                           mismatches=[i for i,value in enumerate(values) if i in expected and value!=expected[i]]
                           # A map order change is not proof of a security
                           # profile mismatch, but source requires exact
