@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
-      TARGET_SHA: 617ed3aa17d653e711c3cc2c6d12abee84e17a43
+      TARGET_SHA: 071a827f48f44f707dcca19e5e8dd0d6762ae011
       PINNED_IMAGE: rust@sha256:ff521445a372125ed4f76e1453a1f8098f2d05332d1601d30db1c1f62757e730
       CARGO_TERM_COLOR: never
       PYTHONDONTWRITEBYTECODE: "1"
