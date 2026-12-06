@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: d085d19e1a85ad6772173938f419f9d3406dc8bf
+      TARGET_SHA: 35007a1a2602701d83c2a8cfecf730c6c1949832
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -158,6 +158,22 @@ jobs:
             exit 1
           fi
           echo "SOURCE_PRIVATE_S07_CURRENT_PAGE=PASS"
+          # Early test-first S06/S07 original six-sealed-FD -> persisted TTY
+          # MAY_HAVE_REACHED_USER journal; stdout is source-private encrypted.
+          # A missing production key-bound journal must fail here before GGUF.
+          if ! cargo test --locked -p noerith-model-linux --features owner-sealed-keys --test sealed_owner_q03_lifecycle actual_original_sealed_work_key_controls_already_open_durable_tty_journal_and_replay >"$LOGDIR/sealed-output-journal-focused.log" 2>&1; then
+            echo "SOURCE_PRIVATE_SEALED_OUTPUT_JOURNAL=FAIL"
+            python3 - "$LOGDIR/sealed-output-journal-focused.log" <<'PY'
+          import pathlib,re,sys
+          raw=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          errors=sorted(set(re.findall(r"error\[(E[0-9]{4})\]",raw)))
+          print("SEALED_OUTPUT_FAILURE_CLASS="+("COMPILER" if errors else "TEST" if "test result: FAILED" in raw else "OTHER"))
+          for error in errors[:4]:
+              print("SEALED_OUTPUT_RUST_ERROR_CODE="+error)
+          PY
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_SEALED_OUTPUT_JOURNAL=PASS"
           # Cheap exact pinned-toolchain gate BEFORE real GGUF C++/Rust,
           # workspace build, provider work and all inherited security suites.
           # A formatting failure is not eligible for full qualification; the
