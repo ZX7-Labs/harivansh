@@ -1,0 +1,77 @@
+name: NOERITH exact-source fast private format and S05 selftest
+on:
+  push:
+    branches: [build/noerith-q03-isolated-verification-20261018]
+    paths: [.github/workflows/noerith-exact-source-quick-preflight-20261206.yml]
+permissions:
+  contents: read
+jobs:
+  source-exact-preflight:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      TARGET_SHA: 768efa43e45397bd64c46b3ea19c68004ebf2ded
+      PYTHONDONTWRITEBYTECODE: "1"
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify public relay contract only
+        run: bash tests/test-noerith-relay-contract.sh
+      - name: Read-only ephemeral source-private checkout
+        env:
+          PRIVATE_READ_TOKEN: ${{ secrets.PRIVATE_READ_TOKEN }}
+        run: bash scripts/checkout-noerith-private.sh
+      - name: Exact pinned-Rustfmt and independent S05 Python preflight
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/noerith-private-source"
+          LOGDIR="$RUNNER_TEMP/noerith-fast-preflight-private"
+          mkdir -p -m 700 "$LOGDIR"
+          test "$(git -C "$ROOT" rev-parse HEAD)" = "$TARGET_SHA"
+          test -z "$(git -C "$ROOT" status --porcelain)"
+          if ! rustup toolchain install 1.98.1 --profile minimal --component rustfmt --no-self-update >"$LOGDIR/bootstrap.log" 2>&1; then
+            echo "SOURCE_PRIVATE_PINNED_TOOLCHAIN=BLOCKED"
+            exit 1
+          fi
+          export RUSTUP_TOOLCHAIN=1.98.1
+          cd "$ROOT"
+          files=(
+            crates/noerith-storage/src/work.rs
+            crates/noerith-storage/src/durable_work_queue.rs
+            crates/noerith-storage/tests/durable_work_queue_page.rs
+            crates/noerith-effects/src/observed_work_projection.rs
+            crates/noerith-effects/tests/s03_s04_observed_work_bridge.rs
+            crates/noerith-cognition/src/graph.rs
+            crates/noerith-sandbox-oci/src/lib.rs
+            crates/noerith-sandbox-oci/src/runtime_boundary_tests.rs
+          )
+          if ! rustfmt --check --edition 2024 "${files[@]}" >"$LOGDIR/rustfmt-check.log" 2>&1; then
+            echo "SOURCE_PRIVATE_CURRENT_RUSTFMT=FAIL"
+            if rustfmt --edition 2024 "${files[@]}" >"$LOGDIR/rustfmt-generate.log" 2>&1; then
+              for file in "${files[@]}"; do
+                python3 "$GITHUB_WORKSPACE/scripts/noerith-format-recipe.py" \
+                  --source-root "$ROOT" --file "$file" --expected-revision "$TARGET_SHA"
+              done
+            else
+              echo "SOURCE_PRIVATE_CURRENT_FORMAT_RECIPE=BLOCKED"
+            fi
+            git restore --source=HEAD --worktree -- "${files[@]}"
+            test -z "$(git status --porcelain)"
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_CURRENT_RUSTFMT=PASS"
+          if ! python3 tools/verify_linux_oci_sandbox.py --self-test-only >"$LOGDIR/oci-selftest.log" 2>&1; then
+            echo "SOURCE_PRIVATE_CURRENT_OCI_SELFTEST=FAIL"
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_CURRENT_OCI_SELFTEST=PASS"
+          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          test -z "$(git status --porcelain)"
+          echo "SOURCE_PRIVATE_EXACT_SOURCE=PASS"
+      - name: Remove ephemeral private source and diagnostics
+        if: always()
+        shell: bash
+        run: rm -rf "$RUNNER_TEMP/noerith-private-source" "$RUNNER_TEMP/noerith-fast-preflight-private"
