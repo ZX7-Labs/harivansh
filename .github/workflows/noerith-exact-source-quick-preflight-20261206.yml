@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
-      TARGET_SHA: 9267dc537ac971a51f751367b9b425288ddd6515
+      TARGET_SHA: 8f21dcfa038923b28bac8b014dee24a0855222b1
       PYTHONDONTWRITEBYTECODE: "1"
       CARGO_TERM_COLOR: never
     steps:
@@ -42,6 +42,7 @@ jobs:
             crates/noerith-storage/src/work.rs
             crates/noerith-storage/src/keys.rs
             crates/noerith-storage/src/work_snapshot_inspection.rs
+             crates/noerith-storage/src/work_snapshot_custody.rs
              crates/noerith-storage/src/work_snapshot_export.rs
             crates/noerith-storage/src/durable_work_queue.rs
             crates/noerith-storage/tests/durable_work_queue_page.rs
@@ -182,7 +183,7 @@ jobs:
           PY
             exit 1
           fi
-          if ! grep -Eq 'test result: ok\. 9 passed; 0 failed;' \
+          if ! grep -Eq 'test result: ok\. 12 passed; 0 failed;' \
               "$LOGDIR/q03-work-offline-inspection.log"; then
             echo "SOURCE_PRIVATE_WORK_INSPECTION=ZERO_OR_WRONG_MATCH"
             exit 1
