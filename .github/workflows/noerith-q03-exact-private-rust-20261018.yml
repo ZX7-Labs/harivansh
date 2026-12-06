@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: 2dcbc9d40f66f470041f73787803ff454784acdc
+      TARGET_SHA: a5573561195d6bfa03a762315409328c369cd09c
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -70,6 +70,25 @@ jobs:
           git restore --source=HEAD --worktree -- crates/noerith-sandbox-oci/src/lib.rs crates/noerith-sandbox-oci/src/runtime_boundary_tests.rs crates/noerith-sandbox-oci/tests/offline_plan.rs crates/noerith-effects/src/dispatch_attempt.rs crates/noerith-effects/tests/dispatch_attempt_contract.rs crates/noerith-broker/src/runtime.rs crates/noerith-broker/src/source_bound_runtime.rs crates/noerith-broker/tests/s03_controlled_release.rs
           git diff --exit-code --quiet
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          # Test-first original owner CREATE_WORK admission. This cheap
+          # isolated RED precedes the normal cargo fmt gate ON PURPOSE so a
+          # missing API is independently attributed, not a formatting error.
+          # Successful sources still run the ONE original strict fmt and all
+          # unchanged protected 40 software/native/OCI security gates.
+          if ! cargo test --locked -p noerith-storage --test durable_work_page_current_authority original_current_owner_create_then_separately_view_real_encrypted_local_task >"$LOGDIR/s07-create-current-focused.log" 2>&1; then
+            echo "SOURCE_PRIVATE_S07_CURRENT_CREATE=FAIL"
+            python3 - "$LOGDIR/s07-create-current-focused.log" <<'PY'
+          import pathlib,re,sys
+          raw=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          errors=sorted(set(re.findall(r"error\[(E[0-9]{4})\]",raw)))
+          category="COMPILER" if errors else ("TEST" if "test result: FAILED" in raw else "RUST_PARSE_OR_CARGO" if "error:" in raw else "OTHER")
+          print("S07_CURRENT_CREATE_FAILURE_CLASS="+category)
+          for error in errors[:5]:
+              print("S07_CURRENT_CREATE_RUST_ERROR_CODE="+error)
+          PY
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_S07_CURRENT_CREATE=PASS"
           # Cheap exact pinned-toolchain gate BEFORE real GGUF C++/Rust,
           # workspace build, provider work and all inherited security suites.
           # A formatting failure is not eligible for full qualification; the
