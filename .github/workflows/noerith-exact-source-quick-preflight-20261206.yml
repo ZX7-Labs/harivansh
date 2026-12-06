@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
-      TARGET_SHA: 8a59c586ce024939ead9b5cfaabff2bebdef6440
+      TARGET_SHA: 729f327196f7ccc66411bb0f3cfda600eae0f97e
       PYTHONDONTWRITEBYTECODE: "1"
       CARGO_TERM_COLOR: never
     steps:
@@ -104,7 +104,7 @@ jobs:
           # inherited gates. This is only a Cargo check; the full original
           # pinned native link, real PTY and all gates remain mandatory.
           if ! timeout 600 cargo check --locked -p noerith-model-linux \
-              --features pinned-llama-fd --lib \
+              --features pinned-llama-fd --all-targets \
               >"$LOGDIR/notes-tty-feature-compile.log" 2>&1; then
             echo "SOURCE_PRIVATE_NOTES_TTY_COMPILE=FAIL"
             python3 - "$LOGDIR/notes-tty-feature-compile.log" <<'PY'
