@@ -87,6 +87,16 @@ jobs:
                   if location not in locations: locations.append(location)
           print("SOURCE_PRIVATE_S05_TRIAGE_LOCATION_COUNT="+str(len(locations)))
           for location in locations[:6]: print("SOURCE_PRIVATE_S05_TRIAGE_LOCATION="+location)
+          # The exact source-private Rust error VARIANT is already a
+          # separately reviewed public enum; never reveal its arguments,
+          # panic text, shell paths, command text or captured result bytes.
+          variants=("ObservationFailed","CreationOutcomeUnknown","CleanupFailed",
+                    "RuntimeUnavailable","RuntimeRejected","WorkloadStartFailure",
+                    "InvalidContainerIdentity","DeadlineExceeded","Cancelled",
+                    "UnsupportedPlatform","ContainerCleanupPending",
+                    "UnqualifiedLocalOutput","InvalidExecutionPolicy")
+          matched=[name for name in variants if ("Err("+name in raw or ": "+name in raw)]
+          print("SOURCE_PRIVATE_S05_TRIAGE_ERROR_VARIANTS="+(",".join(matched) if matched else "UNKNOWN"))
           markers=[line.strip() for line in raw.splitlines() if line.lstrip().startswith(("thread '","assertion ","error: ","warning: "))]
           print("SOURCE_PRIVATE_S05_TRIAGE_DIAGNOSTIC_COUNT="+str(len(markers)))
           for item in markers[:4]:
