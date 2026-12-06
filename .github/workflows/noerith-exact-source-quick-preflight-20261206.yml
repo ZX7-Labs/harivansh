@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
-      TARGET_SHA: 8e08ed2612411593b2d54b5c2f24ca844404461d
+      TARGET_SHA: b6353c0a5bc9dcdf32fe0f0f28f50d51c73815ba
       PYTHONDONTWRITEBYTECODE: "1"
       CARGO_TERM_COLOR: never
     steps:
@@ -45,6 +45,8 @@ jobs:
             crates/noerith-effects/src/observed_work_projection.rs
             crates/noerith-effects/tests/s03_s04_observed_work_bridge.rs
             crates/noerith-cognition/src/graph.rs
+            crates/noerith-broker/src/original_local_oci.rs
+            crates/noerith-broker/tests/original_local_oci_integration.rs
             crates/noerith-model-linux/src/owner_session.rs
             crates/noerith-model-linux/src/owner_terminal.rs
             crates/noerith-model-linux/src/lib.rs
@@ -71,6 +73,43 @@ jobs:
             exit 1
           fi
           echo "SOURCE_PRIVATE_CURRENT_OCI_SELFTEST=PASS"
+          # Real S05→S07 broker adapter compiles only behind explicit
+          # original-local-oci feature; verify fresh locked Cargo graph,
+          # strict Clippy and the *real SQLCipher* fake-Ok/forged-source
+          # integration negatives. Raw diagnostics remain private.
+          if ! timeout 600 cargo check --locked -p noerith-broker --features original-local-oci --lib \
+              >"$LOGDIR/s05-s07-broker-compile.log" 2>&1; then
+            echo "SOURCE_PRIVATE_ORIGINAL_OCI_BROKER_COMPILE=FAIL"
+            python3 - "$LOGDIR/s05-s07-broker-compile.log" <<'PY'
+          import pathlib,re,sys
+          log=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          for code in sorted(set(re.findall("E[0-9]{4}",log)))[:6]:
+              print("SOURCE_PRIVATE_ORIGINAL_OCI_RUST_ERROR_CODE="+code)
+          locations=[]
+          for m in re.finditer(r"(?:original_local_oci(?:_integration)?\\.rs|Cargo\\.toml):([0-9]{1,5})",log):
+              if m.group(0) not in locations: locations.append(m.group(0))
+          for item in locations[:6]:
+              print("SOURCE_PRIVATE_ORIGINAL_OCI_FAIL_LOCATION="+item)
+          print("SOURCE_PRIVATE_ORIGINAL_OCI_LOCK_CHANGED="+str("needs to be updated but --locked was passed" in log).lower())
+          print("SOURCE_PRIVATE_ORIGINAL_OCI_WORKSPACE_ERROR="+str("believes it is in a workspace" in log).lower())
+          PY
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_ORIGINAL_OCI_BROKER_COMPILE=PASS"
+          if ! timeout 600 cargo test --locked -p noerith-broker --features original-local-oci \
+              --test original_local_oci_integration -- --test-threads=1 \
+              >"$LOGDIR/s05-s07-broker-sqlcipher-tests.log" 2>&1; then
+            echo "SOURCE_PRIVATE_ORIGINAL_OCI_SQLCIPHER=FAIL"
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_ORIGINAL_OCI_SQLCIPHER=PASS"
+          if ! timeout 600 cargo clippy --locked -p noerith-broker --features original-local-oci \
+              --test original_local_oci_integration -- -D warnings \
+              >"$LOGDIR/s05-s07-broker-clippy.log" 2>&1; then
+            echo "SOURCE_PRIVATE_ORIGINAL_OCI_CLIPPY=FAIL"
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_ORIGINAL_OCI_CLIPPY=PASS"
           # Focused source-exact compiler checks, not tests or substitute
           # for the full 40 protected gates and linked kernel-PTY execution.
           # All raw diagnostics remain private and are securely deleted.
