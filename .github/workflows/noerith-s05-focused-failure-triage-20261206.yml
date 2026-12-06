@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     env:
-      TARGET_SHA: 844d8a110b20cb8e914770676792f0c6341385b8
+      TARGET_SHA: 8e08ed2612411593b2d54b5c2f24ca844404461d
       CARGO_TERM_COLOR: never
       CARGO_NET_OFFLINE: "true"
       PYTHONDONTWRITEBYTECODE: "1"
@@ -57,10 +57,11 @@ jobs:
           data+="publish=false\n[dependencies]\n"
           (target/"Cargo.toml").write_text(data)
           PY
-          for scenario in new-original-stdout prior-runtime-unavailable; do
+          for scenario in new-original-stdout prior-runtime-unavailable exact-docker-script-order; do
             case "$scenario" in
               new-original-stdout) testname=runtime_boundary_tests::exact_oci_output_candidate_requires_completed_clean_local_utf8_with_no_truncation ;;
               prior-runtime-unavailable) testname=runtime_boundary_tests::missing_docker_executable_is_runtime_unavailable ;;
+              exact-docker-script-order) testname=runtime_boundary_tests::fake_docker_shell_script_is_first_argument_before_docker_subcommands ;;
             esac
             set +e
             timeout 150 cargo test --offline --manifest-path "$WORK/Cargo.toml" --lib "$testname" -- --exact --test-threads=1 >"$DIAG/$scenario.log" 2>&1
