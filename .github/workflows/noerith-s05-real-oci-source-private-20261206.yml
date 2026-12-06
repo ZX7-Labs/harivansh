@@ -296,51 +296,7 @@ jobs:
             fi
             # Print ONLY bounded fixed diagnostic lines; raw Docker
             # values/stderr stay encrypted in private ephemeral logs.
-            grep -E '^S05_DIAG_[A-Z_]+=(PASS|FAIL|INVALID|[0-9,]+|NONE)
-          echo "S05_REAL_OCI=PASS"
-          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
-          git status --porcelain >"$LOGDIR/source-status-private.txt"
-          if test -s "$LOGDIR/source-status-private.txt"; then
-            echo "S05_REAL_SOURCE_CUSTODY=FAIL"
-            python3 - "$LOGDIR/source-status-private.txt" <<'PY'
-          import pathlib,sys
-          names=pathlib.Path(sys.argv[1]).read_text(errors="replace").splitlines()
-          all_cache=bool(names) and all("__pycache__" in n or n.endswith(".pyc") for n in names)
-          print("S05_REAL_DIRTY_KIND="+("BYTECODE" if all_cache else "OTHER"))
-          print("S05_REAL_DIRTY_COUNT="+str(len(names)))
-          PY
-            exit 1
-          fi
-          echo "S05_REAL_SOURCE_CUSTODY=PASS"
-      - name: Encrypt raw private OCI qualification evidence
-        if: always()
-        shell: bash
-        run: |
-          set -euo pipefail
-          LOGDIR="$RUNNER_TEMP/noerith-s05-real-private-diagnostics"
-          mkdir -p -m 700 "$LOGDIR"
-          tar -C "$LOGDIR" -cf "$RUNNER_TEMP/noerith-s05-real-diagnostics.tar" .
-          openssl cms -encrypt -aes-256-gcm -binary \
-            -in "$RUNNER_TEMP/noerith-s05-real-diagnostics.tar" \
-            -out "$RUNNER_TEMP/noerith-s05-real-diagnostics.cms" \
-            -outform DER \
-            "$GITHUB_WORKSPACE/certs/noerith-consolidation-20261025.pem" \
-            >"$RUNNER_TEMP/noerith-s05-real-encryption.log" 2>&1
-          test -s "$RUNNER_TEMP/noerith-s05-real-diagnostics.cms"
-          echo "S05_REAL_PRIVATE_DIAGNOSTICS_CIPHERTEXT=READY"
-      - name: Upload ciphertext only
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: noerith-s05-real-oci-encrypted-diagnostics
-          path: ${{ runner.temp }}/noerith-s05-real-diagnostics.cms
-          if-no-files-found: error
-          retention-days: 1
-      - name: Remove ephemeral checkout and all plaintext OCI evidence
-        if: always()
-        run: rm -rf "$RUNNER_TEMP/noerith-private-source" "$RUNNER_TEMP/noerith-s05-real-private-diagnostics" "$RUNNER_TEMP/noerith-s05-real-diagnostics.tar"
- \
-              "$LOGDIR/s05-real-prestart-profile-triage.log" || true
+            grep -E '^S05_DIAG_[A-Z_]+=(PASS|FAIL|INVALID|[0-9,]+|NONE)$' "$LOGDIR/s05-real-prestart-profile-triage.log" || true
             exit 1
           fi
           echo "S05_REAL_OCI=PASS"
