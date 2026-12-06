@@ -114,10 +114,20 @@ jobs:
           print("SOURCE_PRIVATE_NOTES_TTY_COMPILE_CLASS="+
                 ("LOCK" if "Cargo.lock needs to be updated" in data else
                  "COMPILER" if "error:" in data else "OTHER"))
-          for code in sorted(set(re.findall(r"error\\[(E[0-9]{4})\\]",data)))[:6]:
+          for code in sorted(set(re.findall(r"error\[(E[0-9]{4})\]",data)))[:6]:
               print("SOURCE_PRIVATE_NOTES_TTY_ERROR_CODE="+code)
           print("SOURCE_PRIVATE_NOTES_TTY_ERROR_COUNT="+
-                str(len(re.findall(r"(?m)^error(?:\\[E[0-9]{4}\\])?:",data))))
+                str(len(re.findall(r"(?m)^error(?:\[E[0-9]{4}\])?:",data))))
+          # Source-free compiler diagnostic. Whitelisted source basenames and
+          # exact line numbers only; never release private code or messages.
+          allowed={"owner_note_view.rs","owner_note_catalog.rs",
+                   "owner_terminal.rs","owner_session.rs","lib.rs"}
+          for path,line in re.findall(
+              r"(?m)^\s*-->\s+([^:\s]+):([0-9]+):[0-9]+",data
+          )[:8]:
+              name=path.rsplit("/",1)[-1]
+              if name in allowed and 0<int(line)<100000:
+                  print("SOURCE_PRIVATE_NOTES_TTY_LOCATION="+name+":"+line)
           PY
             exit 1
           fi
@@ -132,15 +142,15 @@ jobs:
             python3 - "$LOGDIR/notes-s03-s04-real-sqlcipher.log" <<'PY'
           import hashlib,pathlib,re,sys
           data=pathlib.Path(sys.argv[1]).read_text(errors="replace")
-          codes=sorted(set(re.findall(r"error\\[(E[0-9]{4})\\]",data)))
+          codes=sorted(set(re.findall(r"error\[(E[0-9]{4})\]",data)))
           print("SOURCE_PRIVATE_NOTES_S03_CLASS="+
                 ("COMPILER" if "error:" in data else
                  "TEST" if "test result: FAILED" in data else "OTHER"))
           for code in codes[:6]:
               print("SOURCE_PRIVATE_NOTES_S03_ERROR_CODE="+code)
           print("SOURCE_PRIVATE_NOTES_S03_FAIL_COUNT="+
-                str(len(re.findall(r"(?m)^test .+ \\.\\.\\. FAILED",data))))
-          for failed in re.findall(r"(?m)^test (.+) \\.\\.\\. FAILED$",data)[:5]:
+                str(len(re.findall(r"(?m)^test .+ \.\.\. FAILED",data))))
+          for failed in re.findall(r"(?m)^test (.+) \.\.\. FAILED$",data)[:5]:
               print("SOURCE_PRIVATE_NOTES_S03_FAILED_SHA16="+
                     hashlib.sha256(failed.rsplit("::",1)[-1].encode()).hexdigest()[:16])
           PY
