@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
-      TARGET_SHA: 30502fd1e220485cdaa283e1f880b8eec4d0aa9c
+      TARGET_SHA: 8a59c586ce024939ead9b5cfaabff2bebdef6440
       PYTHONDONTWRITEBYTECODE: "1"
       CARGO_TERM_COLOR: never
     steps:
@@ -100,6 +100,52 @@ jobs:
             exit 1
           fi
           echo "SOURCE_PRIVATE_WORKSPACE_RUSTFMT=PASS"
+          # Targeted SOURCE-PRIVATE new owner catalog build, before expensive
+          # inherited gates. This is only a Cargo check; the full original
+          # pinned native link, real PTY and all gates remain mandatory.
+          if ! timeout 600 cargo check --locked -p noerith-model-linux \
+              --features pinned-llama-fd --lib \
+              >"$LOGDIR/notes-tty-feature-compile.log" 2>&1; then
+            echo "SOURCE_PRIVATE_NOTES_TTY_COMPILE=FAIL"
+            python3 - "$LOGDIR/notes-tty-feature-compile.log" <<'PY'
+          import pathlib,re,sys
+          data=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          print("SOURCE_PRIVATE_NOTES_TTY_COMPILE_CLASS="+
+                ("LOCK" if "Cargo.lock needs to be updated" in data else
+                 "COMPILER" if "error:" in data else "OTHER"))
+          for code in sorted(set(re.findall(r"error\\[(E[0-9]{4})\\]",data)))[:6]:
+              print("SOURCE_PRIVATE_NOTES_TTY_ERROR_CODE="+code)
+          print("SOURCE_PRIVATE_NOTES_TTY_ERROR_COUNT="+
+                str(len(re.findall(r"(?m)^error(?:\\[E[0-9]{4}\\])?:",data))))
+          PY
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_NOTES_TTY_COMPILE=PASS"
+          # Confirm a genuine already-persisted, independently observed S03
+          # note appears in current owner-scoped catalog; denial/fake-Ok and
+          # deletion must not leak/revive the private note.
+          if ! timeout 600 cargo test --locked -p noerith-broker \
+              --test s03_s04_ledger_bound_graph -- --test-threads=1 \
+              >"$LOGDIR/notes-s03-s04-real-sqlcipher.log" 2>&1; then
+            echo "SOURCE_PRIVATE_NOTES_S03_SQLCIPHER=FAIL"
+            python3 - "$LOGDIR/notes-s03-s04-real-sqlcipher.log" <<'PY'
+          import hashlib,pathlib,re,sys
+          data=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          codes=sorted(set(re.findall(r"error\\[(E[0-9]{4})\\]",data)))
+          print("SOURCE_PRIVATE_NOTES_S03_CLASS="+
+                ("COMPILER" if "error:" in data else
+                 "TEST" if "test result: FAILED" in data else "OTHER"))
+          for code in codes[:6]:
+              print("SOURCE_PRIVATE_NOTES_S03_ERROR_CODE="+code)
+          print("SOURCE_PRIVATE_NOTES_S03_FAIL_COUNT="+
+                str(len(re.findall(r"(?m)^test .+ \\.\\.\\. FAILED",data))))
+          for failed in re.findall(r"(?m)^test (.+) \\.\\.\\. FAILED$",data)[:5]:
+              print("SOURCE_PRIVATE_NOTES_S03_FAILED_SHA16="+
+                    hashlib.sha256(failed.rsplit("::",1)[-1].encode()).hexdigest()[:16])
+          PY
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_NOTES_S03_SQLCIPHER=PASS"
           # Test-first Q03 encrypted WORK artifact inspector. A RED candidate
           # deliberately denies its correct-work positive, so native failure
           # must be classified as a real TEST assertion, not inferred from
