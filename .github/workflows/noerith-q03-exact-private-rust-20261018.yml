@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: 4e5faaf7123416a85154838afea15a8bd22c73da
+      TARGET_SHA: 844d8a110b20cb8e914770676792f0c6341385b8
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -132,6 +132,15 @@ jobs:
             exit 1
           fi
           echo "SOURCE_PRIVATE_S05_ENTRYPOINT_FOCUSED=PASS"
+          # S05 result-candidate code is a NEW critical path. Require the
+          # exact adversarial test to have really run and passed exactly
+          # once, independently of all existing required S05 gates.
+          s05_result_test=runtime_boundary_tests::exact_oci_output_candidate_requires_completed_clean_local_utf8_with_no_truncation
+          if test "$(grep -Fxc "test $s05_result_test ... ok" "$LOGDIR/s05-entrypoint-focused.log" || true)" -ne 1; then
+            echo "SOURCE_PRIVATE_S05_LOCAL_STDOUT_CANDIDATE=FAIL"
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_S05_LOCAL_STDOUT_CANDIDATE=PASS"
           echo "EXACT_isolated-oci=PASS"
           # Test-first original owner CREATE_WORK admission. This cheap
           # isolated RED precedes the normal cargo fmt gate ON PURPOSE so a
