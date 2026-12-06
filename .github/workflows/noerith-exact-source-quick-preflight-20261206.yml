@@ -101,6 +101,32 @@ jobs:
               --test original_local_oci_integration -- --test-threads=1 \
               >"$LOGDIR/s05-s07-broker-sqlcipher-tests.log" 2>&1; then
             echo "SOURCE_PRIVATE_ORIGINAL_OCI_SQLCIPHER=FAIL"
+            python3 - "$LOGDIR/s05-s07-broker-sqlcipher-tests.log" <<'PY'
+          import pathlib,re,sys,hashlib
+          raw=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          codes=sorted(set(re.findall("E[0-9]{4}",raw)))
+          failed=re.findall(r"(?m)^test\s+([A-Za-z0-9_:]+)\s+\.\.\.\s+FAILED",raw)
+          print("SOURCE_PRIVATE_ORIGINAL_OCI_SQLCIPHER_RUST_ERROR_COUNT="+str(len(codes)))
+          for code in codes[:5]:
+              print("SOURCE_PRIVATE_ORIGINAL_OCI_SQLCIPHER_RUST_ERROR_CODE="+code)
+          print("SOURCE_PRIVATE_ORIGINAL_OCI_SQLCIPHER_TEST_FAILED_COUNT="+str(len(failed)))
+          for name in failed[:5]:
+              print("SOURCE_PRIVATE_ORIGINAL_OCI_SQLCIPHER_TEST_SHA256_16="+hashlib.sha256(name.encode()).hexdigest()[:16])
+          classify=("TEST_ASSERTION" if "test result: FAILED" in raw else
+                    "COMPILER" if "error:" in raw else "OTHER")
+          print("SOURCE_PRIVATE_ORIGINAL_OCI_SQLCIPHER_FAILURE_CLASS="+classify)
+          variants=("InvalidScope","OriginalSourceUnavailable","ExecutionNotAuthorized",
+                    "HostGrantNotConsumed","SandboxUnavailable","CompletionNotAuthorized",
+                    "ExecutionUnhealthy","UnsafeRetry","StaleFence","InvalidTransition")
+          print("SOURCE_PRIVATE_ORIGINAL_OCI_SQLCIPHER_ERROR_VARIANTS="+(
+              ",".join(k for k in variants if k in raw) or "NONE"))
+          positions=[]
+          for file,line in re.findall(r"(original_local_oci(?:_integration)?\.rs):([0-9]{1,5}):[0-9]{1,4}",raw):
+              loc=file+":"+line
+              if loc not in positions: positions.append(loc)
+          for loc in positions[:6]:
+              print("SOURCE_PRIVATE_ORIGINAL_OCI_SQLCIPHER_LOCATION="+loc)
+          PY
             exit 1
           fi
           echo "SOURCE_PRIVATE_ORIGINAL_OCI_SQLCIPHER=PASS"
