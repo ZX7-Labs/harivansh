@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: 4558662e2d958f52213549adae2572162b28fd73
+      TARGET_SHA: b4053420598e8d0270c643b9a6863d9635fd6313
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -116,7 +116,7 @@ jobs:
           if ! cargo fmt --all -- --check >"$LOGDIR/preflight-format.log" 2>&1; then
             echo "SOURCE_PRIVATE_PREFLIGHT_FORMAT=FAIL"
             cargo fmt --all >"$LOGDIR/preflight-format-generation.log" 2>&1
-            for file in crates/noerith-storage/src/work.rs crates/noerith-storage/src/sqlite_custody.rs crates/noerith-effects/src/effect_runtime.rs crates/noerith-effects/src/lib.rs crates/noerith-effects/src/dispatch_attempt.rs crates/noerith-effects/src/runtime.rs crates/noerith-effects/tests/s03_integrity.rs crates/noerith-effects/tests/s03_foundation.rs crates/noerith-storage/src/user_turn_journal.rs crates/noerith-storage/src/engine.rs crates/noerith-storage/src/opened_text_file.rs crates/noerith-storage/tests/s02_opened_text_file.rs crates/noerith-storage/src/lib.rs crates/noerith-storage/tests/s03_user_turn_delivery.rs crates/noerith-model-linux/src/signed_file_admission.rs crates/noerith-model-linux/src/loaded_single_file.rs crates/noerith-model-linux/src/unix_text_output.rs crates/noerith-model-linux/src/owner_session.rs crates/noerith-model-linux/src/owner_terminal.rs crates/noerith-model-linux/src/owner_sealed_keys.rs crates/noerith-model-linux/src/lib.rs crates/noerith-model-linux/src/source_output_fence.rs crates/noerith-model-linux/tests/source_fenced_output.rs crates/noerith-broker/src/local_note_provider.rs crates/noerith-broker/src/ledger_graph.rs crates/noerith-broker/src/runtime.rs crates/noerith-broker/src/release_freshness.rs crates/noerith-broker/src/source_bound_runtime.rs crates/noerith-broker/tests/s03_release_freshness.rs crates/noerith-broker/src/transport_capture.rs crates/noerith-broker/src/types.rs crates/noerith-storage/src/keys.rs crates/noerith-broker/src/lib.rs crates/noerith-broker/tests/s03_local_note_provider.rs crates/noerith-broker/tests/s03_controlled_release.rs crates/noerith-broker/tests/s03_s04_ledger_bound_graph.rs crates/noerith-broker/tests/s03_local_note_blob_memory.rs crates/noerith-broker/tests/s03_transport_capture.rs; do
+            for file in crates/noerith-storage/src/work.rs crates/noerith-storage/src/sqlite_custody.rs crates/noerith-effects/src/effect_runtime.rs crates/noerith-effects/src/lib.rs crates/noerith-effects/src/dispatch_attempt.rs crates/noerith-effects/src/runtime.rs crates/noerith-effects/tests/s03_integrity.rs crates/noerith-effects/tests/s03_foundation.rs crates/noerith-storage/src/user_turn_journal.rs crates/noerith-storage/src/engine.rs crates/noerith-storage/src/opened_text_file.rs crates/noerith-storage/tests/s02_opened_text_file.rs crates/noerith-storage/src/lib.rs crates/noerith-storage/tests/s03_user_turn_delivery.rs crates/noerith-model-linux/src/signed_file_admission.rs crates/noerith-model-linux/src/loaded_single_file.rs crates/noerith-model-linux/src/unix_text_output.rs crates/noerith-model-linux/src/owner_session.rs crates/noerith-model-linux/src/owner_terminal.rs crates/noerith-model-linux/src/owner_sealed_keys.rs crates/noerith-model-linux/src/lib.rs crates/noerith-model-linux/src/source_output_fence.rs crates/noerith-model-linux/tests/source_fenced_output.rs crates/noerith-model-linux/tests/sealed_owner_q03_lifecycle.rs crates/noerith-broker/src/local_note_provider.rs crates/noerith-broker/src/ledger_graph.rs crates/noerith-broker/src/runtime.rs crates/noerith-broker/src/release_freshness.rs crates/noerith-broker/src/source_bound_runtime.rs crates/noerith-broker/tests/s03_release_freshness.rs crates/noerith-broker/src/transport_capture.rs crates/noerith-broker/src/types.rs crates/noerith-storage/src/keys.rs crates/noerith-broker/src/lib.rs crates/noerith-broker/tests/s03_local_note_provider.rs crates/noerith-broker/tests/s03_controlled_release.rs crates/noerith-broker/tests/s03_s04_ledger_bound_graph.rs crates/noerith-broker/tests/s03_local_note_blob_memory.rs crates/noerith-broker/tests/s03_transport_capture.rs; do
               python3 "$GITHUB_WORKSPACE/scripts/noerith-format-recipe.py" \
                 --source-root "$ROOT" --file "$file" --expected-revision "$TARGET_SHA"
             done
@@ -340,6 +340,23 @@ jobs:
             exit 1
           fi
           echo "SOURCE_PRIVATE_OWNER_SEALED_KEYS=PASS"
+          # Genuine original Linux sealed-FD -> encrypted Q03 source lifecycle,
+          # with negative wrong-purpose key, host revocation and erased reads.
+          if ! cargo test --locked -p noerith-model-linux --features owner-sealed-keys --test sealed_owner_q03_lifecycle >"$LOGDIR/owner-sealed-q03-lifecycle.log" 2>&1; then
+            echo "SOURCE_PRIVATE_OWNER_SEALED_Q03_LIFECYCLE=FAIL"
+            python3 - "$LOGDIR/owner-sealed-q03-lifecycle.log" <<'PY'
+          import hashlib,pathlib,re,sys
+          data=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          codes=sorted(set(re.findall(r"error\[(E[0-9]{4})\]",data)))
+          print("OWNER_SEALED_Q03_LIFECYCLE_FAILURE_CLASS="+("RUST_COMPILER" if codes else "TEST_ASSERTION" if "test result: FAILED" in data else "OTHER"))
+          for code in codes[:8]:
+              print("OWNER_SEALED_Q03_LIFECYCLE_RUST_ERROR_CODE="+code)
+          for name in re.findall(r"(?m)^test\s+([A-Za-z0-9_:]+)\s+\.\.\.\s+FAILED\s*$",data)[:6]:
+              print("OWNER_SEALED_Q03_LIFECYCLE_FAILED_TEST_SHA256_16="+hashlib.sha256(name.encode()).hexdigest()[:16])
+          PY
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_OWNER_SEALED_Q03_LIFECYCLE=PASS"
           # A genuine, privacy-preserving file descriptor import is now
           # required before inherited gates; every test uses fresh actual
           # Linux files and encrypted Q03 source re-open/delete semantics.
