@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
-      TARGET_SHA: a4ab5fb4ee7c4655642ec98378b2f08c650fd0be
+      TARGET_SHA: e2fb6b79b5bb7a4dfe9036c05f6cec293094f78b
       PYTHONDONTWRITEBYTECODE: "1"
       CARGO_TERM_COLOR: never
     steps:
@@ -206,6 +206,42 @@ jobs:
             exit 1
           fi
           echo "SOURCE_PRIVATE_S07_RESULT_SQLCIPHER=PASS"
+          # A previous exact full gate found a Rust test assertion compile RED
+          # hidden by the cheaper queue-page-only fast check. These TWO
+          # genuine SQLCipher suites are critical before expensive full Q03,
+          # pinned native model and Docker. No test skipping or mock substitute.
+          if ! timeout 600 cargo test --locked -p noerith-storage \
+              --test durable_work_page_current_authority -- --test-threads=1 \
+              >"$LOGDIR/s07-current-held-original-work.log" 2>&1; then
+            echo "SOURCE_PRIVATE_WORK_CURRENT_AUTHORITY=FAIL"
+            python3 - "$LOGDIR/s07-current-held-original-work.log" <<'PY'
+          import pathlib,re,sys
+          raw=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          codes=sorted(set(re.findall(r"error\[(E[0-9]{4})\]",raw)))
+          print("SOURCE_PRIVATE_WORK_CURRENT_RUST_ERROR_COUNT="+str(len(codes)))
+          for item in codes[:5]: print("SOURCE_PRIVATE_WORK_CURRENT_RUST_ERROR_CODE="+item)
+          print("SOURCE_PRIVATE_WORK_CURRENT_FAILURE_CLASS="+
+                ("COMPILER" if codes else "TEST" if "test result: FAILED" in raw else "OTHER"))
+          PY
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_WORK_CURRENT_AUTHORITY=PASS"
+          if ! timeout 600 cargo test --locked -p noerith-storage \
+              --test q03_database_key_separation -- --test-threads=1 \
+              >"$LOGDIR/q03-original-key-custody.log" 2>&1; then
+            echo "SOURCE_PRIVATE_WORK_DATABASE_CUSTODY=FAIL"
+            python3 - "$LOGDIR/q03-original-key-custody.log" <<'PY'
+          import pathlib,re,sys
+          raw=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          codes=sorted(set(re.findall(r"error\[(E[0-9]{4})\]",raw)))
+          print("SOURCE_PRIVATE_WORK_CUSTODY_RUST_ERROR_COUNT="+str(len(codes)))
+          for item in codes[:5]: print("SOURCE_PRIVATE_WORK_CUSTODY_RUST_ERROR_CODE="+item)
+          print("SOURCE_PRIVATE_WORK_CUSTODY_FAILURE_CLASS="+
+                ("COMPILER" if codes else "TEST" if "test result: FAILED" in raw else "OTHER"))
+          PY
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_WORK_DATABASE_CUSTODY=PASS"
           if ! timeout 600 cargo test --locked -p noerith-effects \
               --test s03_s04_observed_work_bridge -- --test-threads=1 \
               >"$LOGDIR/s03-s04-observation-tests.log" 2>&1; then
