@@ -144,11 +144,12 @@ jobs:
             python3 - "$LOGDIR/s05-local-stdout-candidate-native.log" <<'PY'
           import hashlib,pathlib,re,sys
           raw=pathlib.Path(sys.argv[1]).read_text(errors="replace")
-          match=re.search(r"verification error: command failed with exit code [0-9]+: (cargo [^\\n]+)",raw)
-          cmd=match.group(1) if match else ""
+          failures=[line for line in raw.splitlines() if line.startswith("verification error: command failed with exit code")]
+          cmd=failures[-1] if failures else ""
           stage="FORMAT" if "cargo fmt" in cmd else ("CLIPPY" if "cargo clippy" in cmd else ("TEST" if "cargo test" in cmd else ("METADATA" if "cargo metadata" in cmd else "OTHER")))
-          codes=sorted(set(re.findall(r"error\\[(E[0-9]{4})\\]",raw)))
-          failed=re.findall(r"(?m)^test\\s+([A-Za-z0-9_:]+)\\s+\\.\\.\\.\\s+FAILED\\s*$",raw)
+          codes=sorted(set(re.findall("E[0-9]{4}",raw)))
+          failed=[line.split()[1] for line in raw.splitlines() if line.startswith("test ") and line.endswith(" ... FAILED")]
+          lints=sorted(set(re.findall("clippy::[a-z_]+",raw)))
           print("SOURCE_PRIVATE_S05_FAILED_STAGE="+stage)
           print("SOURCE_PRIVATE_S05_FAILURE_CLASS="+("COMPILER" if codes else "TEST" if "test result: FAILED" in raw else "LINT_OR_OTHER"))
           print("SOURCE_PRIVATE_S05_ERROR_COUNT="+str(len(codes)))
@@ -156,6 +157,9 @@ jobs:
           print("SOURCE_PRIVATE_S05_TEST_FAIL_COUNT="+str(len(failed)))
           for name in failed[:6]:
               print("SOURCE_PRIVATE_S05_TEST_FAIL_SHA256_16="+hashlib.sha256(name.encode()).hexdigest()[:16])
+          print("SOURCE_PRIVATE_S05_CLIPPY_LINT_COUNT="+str(len(lints)))
+          for name in lints[:6]:
+              print("SOURCE_PRIVATE_S05_CLIPPY_LINT_SHA256_16="+hashlib.sha256(name.encode()).hexdigest()[:16])
           PY
             exit 1
           fi
