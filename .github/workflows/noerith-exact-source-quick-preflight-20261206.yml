@@ -141,7 +141,7 @@ jobs:
           # Only normalized rusqlite enum discriminants; never render SQL,
           # database names, user bytes, stack traces or raw panic text.
           sqlite_kind=re.search(
-              r"a quiescent real encrypted WORK source must pass read-only inspection: Sqlite\\(([A-Za-z]+)",
+              r"a quiescent real encrypted WORK source must pass read-only inspection: Sqlite\(([A-Za-z]+)",
               data)
           allowed_kinds={
               "QueryReturnedNoRows","InvalidColumnType","FromSqlConversionFailure",
