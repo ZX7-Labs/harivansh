@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: 8687b85100df2c4b0db9b82977363a7a581b5365
+      TARGET_SHA: 317b8de73d4bf0dedca1a80c30777bce4c70c6f4
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -70,6 +70,53 @@ jobs:
           git restore --source=HEAD --worktree -- crates/noerith-sandbox-oci/src/lib.rs crates/noerith-sandbox-oci/src/runtime_boundary_tests.rs crates/noerith-sandbox-oci/tests/offline_plan.rs crates/noerith-effects/src/dispatch_attempt.rs crates/noerith-effects/tests/dispatch_attempt_contract.rs crates/noerith-broker/src/runtime.rs crates/noerith-broker/src/source_bound_runtime.rs crates/noerith-broker/tests/s03_controlled_release.rs
           git diff --exit-code --quiet
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          # Additional source-private S05 security falsifier BEFORE expensive
+          # signed-native Qwen and full workspace gates. On success the same
+          # inherited 40 exact gates still run unchanged; no skip/waiver.
+          # The untrusted private Rust test name and panic remain in encrypted
+          # logs; export only fixed status and a compiler/test classification.
+          if ! python3 tools/verify_isolated_std_crate.py crates/noerith-sandbox-oci >"$LOGDIR/s05-entrypoint-focused.log" 2>&1; then
+            echo "SOURCE_PRIVATE_S05_ENTRYPOINT_FOCUSED=FAIL"
+            python3 - "$LOGDIR/s05-entrypoint-focused.log" "$ROOT/crates/noerith-sandbox-oci/src/runtime_boundary_tests.rs" <<'PY'
+          import pathlib,re,sys
+          data=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          code=re.findall(r"error\[(E[0-9]{4})\]",data)
+          kind="RUST_COMPILER" if code else ("TEST_ASSERTION" if "test result: FAILED" in data else "QUALIFIER_FAILURE" if "verification error:" in data else "UNKNOWN")
+          print("S05_ENTRYPOINT_FAILURE_CLASS="+kind)
+          stage="UNKNOWN"
+          marker=re.search(r"verification error: command failed with exit code [0-9]+: (cargo [^\n]+)",data)
+          if marker:
+              command=marker.group(1)
+              stage="FORMAT" if "cargo fmt" in command else ("CLIPPY" if "cargo clippy" in command else ("TEST" if "cargo test" in command else ("METADATA" if "cargo metadata" in command else "OTHER")))
+          print("S05_ENTRYPOINT_FAILED_STAGE="+stage)
+          for item in sorted(set(code))[:4]:
+              print("S05_ENTRYPOINT_RUST_ERROR_CODE="+item)
+          # Do not export private test names or panic text: only fixed-size
+          # hashes of the exact failed test IDs and allowlisted Rust locations.
+          import hashlib
+          tests=re.findall(r"(?m)^test\s+([A-Za-z0-9_:]+)\s+\.\.\.\s+FAILED\s*$",data)
+          print("S05_ENTRYPOINT_FAILED_TEST_COUNT="+str(len(tests)))
+          for name in tests[:8]:
+              print("S05_ENTRYPOINT_FAILED_TEST_SHA256_16="+hashlib.sha256(name.encode()).hexdigest()[:16])
+          for line in sorted(set(re.findall(r"runtime_boundary_tests\.rs:([0-9]{1,5}):[0-9]{1,4}",data)))[:8]:
+              print("S05_ENTRYPOINT_PANIC_LINE="+line)
+          names=re.findall(r"(?m)^fn\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(",pathlib.Path(sys.argv[2]).read_text())
+          print("S05_ENTRYPOINT_SOURCE_FUNCTION_COUNT="+str(len(names)))
+          for name in tests[:8]:
+              short=name.rsplit("::",1)[-1]
+              print("S05_ENTRYPOINT_FAILED_SHORT_SHA256_16="+hashlib.sha256(short.encode()).hexdigest()[:16])
+              print("S05_ENTRYPOINT_FAILED_SHORT_LENGTH="+str(len(short)))
+          for name in tests[:8]:
+              short=name.rsplit("::",1)[-1]
+              if short in names:
+                  print("S05_ENTRYPOINT_FAILED_TEST_SOURCE_ORDINAL="+str(names.index(short)))
+              else:
+                  print("S05_ENTRYPOINT_FAILED_TEST_SOURCE_ORDINAL=UNKNOWN")
+          PY
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_S05_ENTRYPOINT_FOCUSED=PASS"
+          echo "EXACT_isolated-oci=PASS"
           # Test-first original owner CREATE_WORK admission. This cheap
           # isolated RED precedes the normal cargo fmt gate ON PURPOSE so a
           # missing API is independently attributed, not a formatting error.
@@ -413,53 +460,6 @@ jobs:
             exit 1
           fi
           echo "SOURCE_PRIVATE_S07_WORK_PAGE=PASS"
-          # Additional source-private S05 security falsifier BEFORE expensive
-          # signed-native Qwen and full workspace gates. On success the same
-          # inherited 40 exact gates still run unchanged; no skip/waiver.
-          # The untrusted private Rust test name and panic remain in encrypted
-          # logs; export only fixed status and a compiler/test classification.
-          if ! python3 tools/verify_isolated_std_crate.py crates/noerith-sandbox-oci >"$LOGDIR/s05-entrypoint-focused.log" 2>&1; then
-            echo "SOURCE_PRIVATE_S05_ENTRYPOINT_FOCUSED=FAIL"
-            python3 - "$LOGDIR/s05-entrypoint-focused.log" "$ROOT/crates/noerith-sandbox-oci/src/runtime_boundary_tests.rs" <<'PY'
-          import pathlib,re,sys
-          data=pathlib.Path(sys.argv[1]).read_text(errors="replace")
-          code=re.findall(r"error\[(E[0-9]{4})\]",data)
-          kind="RUST_COMPILER" if code else ("TEST_ASSERTION" if "test result: FAILED" in data else "QUALIFIER_FAILURE" if "verification error:" in data else "UNKNOWN")
-          print("S05_ENTRYPOINT_FAILURE_CLASS="+kind)
-          stage="UNKNOWN"
-          marker=re.search(r"verification error: command failed with exit code [0-9]+: (cargo [^\n]+)",data)
-          if marker:
-              command=marker.group(1)
-              stage="FORMAT" if "cargo fmt" in command else ("CLIPPY" if "cargo clippy" in command else ("TEST" if "cargo test" in command else ("METADATA" if "cargo metadata" in command else "OTHER")))
-          print("S05_ENTRYPOINT_FAILED_STAGE="+stage)
-          for item in sorted(set(code))[:4]:
-              print("S05_ENTRYPOINT_RUST_ERROR_CODE="+item)
-          # Do not export private test names or panic text: only fixed-size
-          # hashes of the exact failed test IDs and allowlisted Rust locations.
-          import hashlib
-          tests=re.findall(r"(?m)^test\s+([A-Za-z0-9_:]+)\s+\.\.\.\s+FAILED\s*$",data)
-          print("S05_ENTRYPOINT_FAILED_TEST_COUNT="+str(len(tests)))
-          for name in tests[:8]:
-              print("S05_ENTRYPOINT_FAILED_TEST_SHA256_16="+hashlib.sha256(name.encode()).hexdigest()[:16])
-          for line in sorted(set(re.findall(r"runtime_boundary_tests\.rs:([0-9]{1,5}):[0-9]{1,4}",data)))[:8]:
-              print("S05_ENTRYPOINT_PANIC_LINE="+line)
-          names=re.findall(r"(?m)^fn\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(",pathlib.Path(sys.argv[2]).read_text())
-          print("S05_ENTRYPOINT_SOURCE_FUNCTION_COUNT="+str(len(names)))
-          for name in tests[:8]:
-              short=name.rsplit("::",1)[-1]
-              print("S05_ENTRYPOINT_FAILED_SHORT_SHA256_16="+hashlib.sha256(short.encode()).hexdigest()[:16])
-              print("S05_ENTRYPOINT_FAILED_SHORT_LENGTH="+str(len(short)))
-          for name in tests[:8]:
-              short=name.rsplit("::",1)[-1]
-              if short in names:
-                  print("S05_ENTRYPOINT_FAILED_TEST_SOURCE_ORDINAL="+str(names.index(short)))
-              else:
-                  print("S05_ENTRYPOINT_FAILED_TEST_SOURCE_ORDINAL=UNKNOWN")
-          PY
-            exit 1
-          fi
-          echo "SOURCE_PRIVATE_S05_ENTRYPOINT_FOCUSED=PASS"
-          echo "EXACT_isolated-oci=PASS"
           # Catch signed-native TEST compile defects before expensive,
           # independent SQLCipher/provider/clippy gates. Those SAME gates
           # still execute unchanged after successful native test preflight.
