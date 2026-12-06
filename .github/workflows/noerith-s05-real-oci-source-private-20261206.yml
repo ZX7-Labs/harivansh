@@ -186,6 +186,24 @@ jobs:
           else:
               kind="OTHER"
           print("S05_REAL_OCI_FAILURE_CLASS="+kind)
+          # Source-private broad failure class is insufficient after the
+          # preregistered image and pinned Rust harness both PASS. Only
+          # allowlisted synthetic runtime enum variants and numeric exit
+          # status may leave the encrypted OCI diagnostics, never stderr,
+          # command, image, container IDs, private source or stdout.
+          variants=("CreationOutcomeUnknown","ObservationFailed","InvalidContainerIdentity",
+                    "RuntimeUnavailable","RuntimeRejected","WorkloadStartFailure",
+                    "CleanupFailed","DeadlineExceeded","UnsupportedPlatform",
+                    "HostProcessCleanupPending","ContainerCleanupPending",
+                    "UnqualifiedLocalOutput","InvalidExecutionPolicy","Cancelled")
+          observed=[v for v in variants if v in text]
+          print("S05_REAL_OCI_RUNTIME_VARIANT="+(",".join(observed) if observed else "UNKNOWN"))
+          numeric=__import__("re").findall(r"exit code (0|[1-9][0-9]{0,2})(?:\\D|$)",text)
+          print("S05_REAL_OCI_HARNESS_EXIT="+(numeric[-1] if numeric else "UNKNOWN"))
+          markers=["image parse rejected","execution rejected","runtime rejected",
+                   "source identity","container","no such file","docker"]
+          for m in markers:
+              print("S05_REAL_OCI_MARKER_"+m.upper().replace(" ","_")+"="+str(m in text.lower()).lower())
           PY
             exit 1
           fi
