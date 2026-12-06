@@ -205,6 +205,142 @@ jobs:
           for m in markers:
               print("S05_REAL_OCI_MARKER_"+m.upper().replace(" ","_")+"="+str(m in text.lower()).lower())
           PY
+            # Source-private synthetic re-creation of the ORIGINAL pinned
+            # Docker create profile. Inspect the real daemon representation
+            # against the source's exact 27-field formatted template, report
+            # only allowlisted mismatched field NUMBERS. Never print values,
+            # argv, full IDs, raw stderr, environment or source. This is
+            # triage, NOT a substitute for actual source verifier acceptance.
+            if ! python3 - "$ROOT/crates/noerith-sandbox-oci/src/lib.rs" "$PINNED_IMAGE" <<'PY' >"$LOGDIR/s05-real-prestart-profile-triage.log" 2>&1; then
+          import json,os,pathlib,re,subprocess,sys,tempfile
+          source=pathlib.Path(sys.argv[1]).read_text()
+          image=sys.argv[2]
+          match=re.search(r"const PRE_START_INSPECT_FORMAT: &str = concat!\\((.*?)\\);",source,re.S)
+          if match is None: raise SystemExit("S05_DIAG_PRESTART_FORMAT=UNAVAILABLE")
+          clean="\\n".join(row.split("//",1)[0] for row in match.group(1).splitlines())
+          fmt="".join(json.loads(m.group(0)) for m in re.finditer(r'"(?:\\\\.|[^"\\\\])*"',clean))
+          if fmt.count("\\t") != 26: raise SystemExit("S05_DIAG_PRESTART_TEMPLATE=UNEXPECTED")
+          env={"PATH":"/usr/bin:/bin","HOME":"/var/empty","LANG":"C",
+               "DOCKER_HOST":"unix:///var/run/docker.sock",
+               "DOCKER_CONFIG":"/var/empty"}
+          cli="/usr/bin/docker"
+          def command(*args):
+              return subprocess.run([cli,*args],env=env,capture_output=True,timeout=35)
+          with tempfile.TemporaryDirectory(prefix="noerith-s05-profile-triage-") as td:
+              cidfile=str(pathlib.Path(td)/"container.cid")
+              options=["create","--pull=never","--network=none","--restart=no",
+                       "--cgroupns=private","--ipc=private","--shm-size=33554432b",
+                       "--read-only","--cap-drop=ALL",
+                       "--security-opt=no-new-privileges=true",
+                       "--security-opt=seccomp=builtin","--user=65532:65532",
+                       "--memory=134217728b","--memory-swap=134217728b",
+                       "--cpus=0.750","--pids-limit=64",
+                       "--tmpfs=/tmp:rw,noexec,nosuid,nodev,size=33554432,mode=0700,uid=65532,gid=65532",
+                       "--tmpfs=/work:rw,noexec,nosuid,nodev,size=33554432,mode=0700,uid=65532,gid=65532",
+                       "--workdir=/work","--entrypoint=/bin/sh",
+                       "--cidfile="+cidfile,"--",image,"-lc","exit 0"]
+              created=command(*options)
+              print("S05_DIAG_CREATE="+("PASS" if created.returncode==0 else "FAIL"))
+              identifier=None
+              try:
+                  path=pathlib.Path(cidfile)
+                  if path.exists():
+                      value=path.read_text().strip()
+                      if len(value)==64 and all(c in "0123456789abcdef" for c in value):
+                          identifier=value
+                  if identifier is None:
+                      print("S05_DIAG_CIDFILE=INVALID")
+                  else:
+                      inspect=command("inspect",fmt,identifier)
+                      print("S05_DIAG_INSPECT="+("PASS" if inspect.returncode==0 else "FAIL"))
+                      if inspect.returncode==0:
+                          values=inspect.stdout.decode("utf-8",errors="replace").removesuffix("\\n").split("\\t")
+                          print("S05_DIAG_FIELD_COUNT="+str(len(values)))
+                          expected={1:'"65532:65532"',2:'"none"',3:'true',
+                                    7:'134217728',8:'134217728',9:'750000000',
+                                    10:'64',11:'"private"',12:'"private"',
+                                    13:'""',14:'false',15:'33554432',
+                                    22:'["/bin/sh"]',23:'["-lc","exit 0"]',
+                                    24:'"no"',25:'0',26:'"/work"'}
+                          expected[16]=json.dumps({"/tmp":"rw,noexec,nosuid,nodev,size=33554432,mode=0700,uid=65532,gid=65532",
+                                                   "/work":"rw,noexec,nosuid,nodev,size=33554432,mode=0700,uid=65532,gid=65532"},
+                                                   separators=(",",":"),sort_keys=True)
+                          mismatches=[i for i,value in enumerate(values) if i in expected and value!=expected[i]]
+                          # A map order change is not proof of a security
+                          # profile mismatch, but source requires exact
+                          # canonical template; flag it for diagnosis.
+                          print("S05_DIAG_PRESTART_FIXED_MISMATCH_COUNT="+str(len(mismatches)))
+                          print("S05_DIAG_PRESTART_FIXED_MISMATCH_INDICES="+(
+                              ",".join(str(i) for i in mismatches) or "NONE"))
+                          if len(values)==27:
+                              collections={4:{"null","[]"},5:{'["ALL"]'},
+                                  6:{'["no-new-privileges=true","seccomp=builtin"]',
+                                     '["seccomp=builtin","no-new-privileges=true"]'},
+                                  17:{"null","[]"},18:{"null","[]"},
+                                  19:{"null","{}"},20:{"null","[]"}}
+                              mismatch_col=[i for i,allowed in collections.items() if values[i] not in allowed]
+                              print("S05_DIAG_PRESTART_COLLECTION_MISMATCH_INDICES="+(
+                                  ",".join(str(i) for i in mismatch_col) or "NONE"))
+              finally:
+                  if identifier is not None:
+                      removed=command("rm","-f",identifier)
+                      absent=command("ps","-a","--no-trunc","--filter=id="+identifier,"--format={{.ID}}")
+                      if removed.returncode!=0 or absent.returncode!=0 or absent.stdout.strip():
+                          print("S05_DIAG_CLEANUP=FAIL")
+                          raise SystemExit(1)
+                  print("S05_DIAG_CLEANUP=PASS")
+          PY
+              echo "S05_REAL_PRESTART_DIAG_PROBE=FAILED"
+            else
+              echo "S05_REAL_PRESTART_DIAG_PROBE=PASS"
+            fi
+            # Print ONLY bounded fixed diagnostic lines; raw Docker
+            # values/stderr stay encrypted in private ephemeral logs.
+            grep -E '^S05_DIAG_[A-Z_]+=(PASS|FAIL|INVALID|[0-9,]+|NONE)
+          echo "S05_REAL_OCI=PASS"
+          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          git status --porcelain >"$LOGDIR/source-status-private.txt"
+          if test -s "$LOGDIR/source-status-private.txt"; then
+            echo "S05_REAL_SOURCE_CUSTODY=FAIL"
+            python3 - "$LOGDIR/source-status-private.txt" <<'PY'
+          import pathlib,sys
+          names=pathlib.Path(sys.argv[1]).read_text(errors="replace").splitlines()
+          all_cache=bool(names) and all("__pycache__" in n or n.endswith(".pyc") for n in names)
+          print("S05_REAL_DIRTY_KIND="+("BYTECODE" if all_cache else "OTHER"))
+          print("S05_REAL_DIRTY_COUNT="+str(len(names)))
+          PY
+            exit 1
+          fi
+          echo "S05_REAL_SOURCE_CUSTODY=PASS"
+      - name: Encrypt raw private OCI qualification evidence
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          LOGDIR="$RUNNER_TEMP/noerith-s05-real-private-diagnostics"
+          mkdir -p -m 700 "$LOGDIR"
+          tar -C "$LOGDIR" -cf "$RUNNER_TEMP/noerith-s05-real-diagnostics.tar" .
+          openssl cms -encrypt -aes-256-gcm -binary \
+            -in "$RUNNER_TEMP/noerith-s05-real-diagnostics.tar" \
+            -out "$RUNNER_TEMP/noerith-s05-real-diagnostics.cms" \
+            -outform DER \
+            "$GITHUB_WORKSPACE/certs/noerith-consolidation-20261025.pem" \
+            >"$RUNNER_TEMP/noerith-s05-real-encryption.log" 2>&1
+          test -s "$RUNNER_TEMP/noerith-s05-real-diagnostics.cms"
+          echo "S05_REAL_PRIVATE_DIAGNOSTICS_CIPHERTEXT=READY"
+      - name: Upload ciphertext only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: noerith-s05-real-oci-encrypted-diagnostics
+          path: ${{ runner.temp }}/noerith-s05-real-diagnostics.cms
+          if-no-files-found: error
+          retention-days: 1
+      - name: Remove ephemeral checkout and all plaintext OCI evidence
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/noerith-private-source" "$RUNNER_TEMP/noerith-s05-real-private-diagnostics" "$RUNNER_TEMP/noerith-s05-real-diagnostics.tar"
+ \
+              "$LOGDIR/s05-real-prestart-profile-triage.log" || true
             exit 1
           fi
           echo "S05_REAL_OCI=PASS"
