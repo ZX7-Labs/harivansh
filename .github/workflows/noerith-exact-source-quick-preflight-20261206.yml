@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
-      TARGET_SHA: 29b852cd6cad11fabc5051d932b5ce4957fd1270
+      TARGET_SHA: 9bfdbd76146f76e2b4368907ed642aea2380702a
       PYTHONDONTWRITEBYTECODE: "1"
       CARGO_TERM_COLOR: never
     steps:
@@ -113,6 +113,33 @@ jobs:
           for code in codes[:5]: print("SOURCE_PRIVATE_WORK_INSPECTION_RUST_ERROR_CODE="+code)
           print("SOURCE_PRIVATE_WORK_INSPECTION_TEST_FAIL_COUNT="+
                 str(len(re.findall(r"(?m)^test .+ \.\.\. FAILED",data))))
+          # Public logs contain only predeclared test aliases and error
+          # categories: never emit source, SQL, private task bytes or panic
+          # message text from the real encrypted test fixture.
+          aliases={
+            "original_standalone_sqlcipher_work_is_inspected_without_mutating_artifact":"POSITIVE",
+            "inspection_denies_wrong_work_key_bad_digest_and_ciphertext_tamper":"CIPHER_TAMPER",
+            "inspection_denies_sidecar_symlink_hardlink_cancellation_and_budget":"PATH_AND_BUDGET",
+            "inspection_denies_key_withdrawn_before_diagnostic_release":"KEY_WITHDRAWAL",
+            "uncaptured_live_wal_main_is_not_an_offline_work_snapshot":"LIVE_WAL",
+            "same_key_ciphertext_with_spoofed_work_schema_is_not_valid_work":"SCHEMA_SPOOF",
+          }
+          for failed in re.findall(r"(?m)^test (.+) \.\.\. FAILED$",data)[:6]:
+              print("SOURCE_PRIVATE_WORK_INSPECTION_FAILED_CASE="+
+                    aliases.get(failed.rsplit("::",1)[-1],"OTHER"))
+          allowed={"CipherInactive","Integrity","ArtifactMismatch","Custody",
+                   "InvalidLimits","LimitExceeded","Provider","Sqlite","Cancelled"}
+          diagnostic=re.search(
+              r"a quiescent real encrypted WORK source must pass read-only inspection: ([A-Za-z]+)",
+              data)
+          if diagnostic:
+              category=diagnostic.group(1)
+              print("SOURCE_PRIVATE_WORK_INSPECTION_POSITIVE_ERROR="+
+                    (category if category in allowed else "OTHER"))
+          if "SqliteFailure" in data:
+              print("SOURCE_PRIVATE_WORK_INSPECTION_SQLITE_FAILURE=true")
+          if "foreign key mismatch" in data:
+              print("SOURCE_PRIVATE_WORK_INSPECTION_FOREIGN_KEY_MISMATCH=true")
           PY
             exit 1
           fi
