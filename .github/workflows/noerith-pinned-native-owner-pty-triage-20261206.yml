@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      TARGET_SHA: cc3ffe25d84faf51a172017ee24326a98b00308b
+      TARGET_SHA: 6a2109825753d46ce71623c017fa1bfb5344a60c
       CARGO_TERM_COLOR: never
       PYTHONDONTWRITEBYTECODE: "1"
     steps:
@@ -39,6 +39,34 @@ jobs:
           fi
           export RUSTUP_TOOLCHAIN=1.98.1
           cd "$ROOT"
+          # Never spend the original pinned C++/GGML native link budget
+          # on an unformatted or uncompiled owner-control source. A source
+          # format delta is exported only as the existing source-free,
+          # independently checkable copy-range SHA256 recipe.
+          owner=crates/noerith-model-linux/src/owner_session.rs
+          if ! rustfmt --check --edition 2024 "$owner" >"$DIAG/owner-rustfmt-check.log" 2>&1; then
+            echo "SOURCE_PRIVATE_PTY_ORIGINAL_OWNER_RUSTFMT=FAIL"
+            if rustfmt --edition 2024 "$owner" >"$DIAG/owner-rustfmt-generation.log" 2>&1; then
+              python3 "$GITHUB_WORKSPACE/scripts/noerith-format-recipe.py" \
+                --source-root "$ROOT" --file "$owner" --expected-revision "$TARGET_SHA"
+            fi
+            git restore --source=HEAD --worktree -- "$owner"
+            test -z "$(git status --porcelain)"
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_PTY_ORIGINAL_OWNER_RUSTFMT=PASS"
+          if ! timeout 900 cargo check --locked -p noerith-model-linux --lib \
+              --features pinned-llama-fd >"$DIAG/owner-control-compile.log" 2>&1; then
+            echo "SOURCE_PRIVATE_PTY_ORIGINAL_OWNER_COMPILE=FAIL"
+            python3 - "$DIAG/owner-control-compile.log" <<'PY'
+          import pathlib,re,sys
+          raw=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          for code in sorted(set(re.findall(r"error\[(E[0-9]{4})\]",raw)))[:6]:
+              print("SOURCE_PRIVATE_PTY_ORIGINAL_RUST_ERROR_CODE="+code)
+          PY
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_PTY_ORIGINAL_OWNER_COMPILE=PASS"
           if ! timeout 1200 sh native/noerith_llama_fd/tests/check_pinned_header.sh \
               >"$DIAG/linked-pty.log" 2>&1; then
             echo "SOURCE_PRIVATE_PTY_PINNED=FAIL"
