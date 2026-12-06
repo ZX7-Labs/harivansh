@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: c8d4cfb1727e24b4cdd325909e1c8450fbcf9cb7
+      TARGET_SHA: 4f9ef1d5a20da1fe32e7636f5be9528aa646f522
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -107,6 +107,23 @@ jobs:
             exit 1
           fi
           echo "SOURCE_PRIVATE_S07_ORIGINAL_BODY=PASS"
+          # Genuine original kernel TTY owner task CREATE -> encrypted
+          # original body -> separately held CREATE/DISPLAY -> journaled
+          # one-use kernel output. New independent early RED/GREEN gate;
+          # all existing 40 protected gates remain mandatory and unchanged.
+          if ! cargo test --locked -p noerith-model-linux --features pinned-llama-fd --lib genuine_owner_keyboard_create_persists_original_body_and_journals_tty_ack >"$LOGDIR/s07-owner-tty-create-focused.log" 2>&1; then
+            echo "SOURCE_PRIVATE_S07_TTY_CREATE=FAIL"
+            python3 - "$LOGDIR/s07-owner-tty-create-focused.log" <<'PY'
+          import pathlib,re,sys
+          data=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          codes=sorted(set(re.findall(r"error\[(E[0-9]{4})\]",data)))
+          print("S07_TTY_CREATE_FAILURE_CLASS="+("COMPILER" if codes else "TEST" if "test result: FAILED" in data else "OTHER"))
+          for code in codes[:5]:
+              print("S07_TTY_CREATE_RUST_ERROR_CODE="+code)
+          PY
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_S07_TTY_CREATE=PASS"
           # Cheap exact pinned-toolchain gate BEFORE real GGUF C++/Rust,
           # workspace build, provider work and all inherited security suites.
           # A formatting failure is not eligible for full qualification; the
