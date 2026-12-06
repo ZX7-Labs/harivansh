@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: 79e0dca65ec23a2d58896d2cbb319800084d72be
+      TARGET_SHA: 3469a4d61088cd32c3a356e84363987c84a39899
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -70,6 +70,22 @@ jobs:
           git restore --source=HEAD --worktree -- crates/noerith-sandbox-oci/src/lib.rs crates/noerith-sandbox-oci/src/runtime_boundary_tests.rs crates/noerith-sandbox-oci/tests/offline_plan.rs crates/noerith-effects/src/dispatch_attempt.rs crates/noerith-effects/tests/dispatch_attempt_contract.rs crates/noerith-broker/src/runtime.rs crates/noerith-broker/src/source_bound_runtime.rs crates/noerith-broker/tests/s03_controlled_release.rs
           git diff --exit-code --quiet
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          # Cheap real-Docker qualifier SELF-TEST: source-private pure-Python
+          # inspect contract, including exact Config.Cmd and no-restart,
+          # before native compilation. All inherited 40 gates still follow.
+          if ! python3 tools/verify_linux_oci_sandbox.py --self-test-only >"$LOGDIR/s05-oci-selftest.log" 2>&1; then
+            echo "SOURCE_PRIVATE_S05_OCI_SELFTEST=FAIL"
+            python3 - "$LOGDIR/s05-oci-selftest.log" <<'PY'
+          import pathlib,re,sys
+          source=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          rows=re.findall(r"(?m)^FAILED \(([^)]*)\)$",source)
+          counts=dict(re.findall(r"(failures|errors)=([0-9]+)",rows[-1])) if rows else {}
+          print("S05_OCI_SELFTEST_FAILURE_COUNT="+counts.get("failures","UNKNOWN"))
+          print("S05_OCI_SELFTEST_ERROR_COUNT="+counts.get("errors","UNKNOWN"))
+          PY
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_S05_OCI_SELFTEST=PASS"
           # Additional source-private S05 security falsifier BEFORE expensive
           # signed-native Qwen and full workspace gates. On success the same
           # inherited 40 exact gates still run unchanged; no skip/waiver.
