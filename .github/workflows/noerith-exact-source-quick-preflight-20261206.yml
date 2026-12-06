@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
-      TARGET_SHA: d3d9f29ff5d0ec77e9feb231938cc56813dd84fd
+      TARGET_SHA: 738b5c036c9320fe8157ada5743595738d890bda
       PYTHONDONTWRITEBYTECODE: "1"
       CARGO_TERM_COLOR: never
     steps:
@@ -107,7 +107,7 @@ jobs:
               >"$LOGDIR/q03-work-offline-inspection.log" 2>&1; then
             echo "SOURCE_PRIVATE_WORK_INSPECTION=FAIL"
             python3 - "$LOGDIR/q03-work-offline-inspection.log" <<'PY'
-          import pathlib,re,sys
+          import hashlib,pathlib,re,sys
           data=pathlib.Path(sys.argv[1]).read_text(errors="replace")
           codes=sorted(set(re.findall(r"error\[(E[0-9]{4})\]",data)))
           print("SOURCE_PRIVATE_WORK_INSPECTION_FAILURE_CLASS="+
@@ -129,6 +129,8 @@ jobs:
           for failed in re.findall(r"(?m)^test (.+) \.\.\. FAILED$",data)[:6]:
               print("SOURCE_PRIVATE_WORK_INSPECTION_FAILED_CASE="+
                     aliases.get(failed.rsplit("::",1)[-1],"OTHER"))
+              print("SOURCE_PRIVATE_WORK_INSPECTION_FAILED_TEST_SHA256_16="+
+                    hashlib.sha256(failed.rsplit("::",1)[-1].encode()).hexdigest()[:16])
           allowed={"CipherInactive","Integrity","ArtifactMismatch","Custody",
                    "InvalidLimits","LimitExceeded","Provider","Sqlite","Cancelled"}
           diagnostic=re.search(
@@ -183,7 +185,7 @@ jobs:
           PY
             exit 1
           fi
-          if ! grep -Eq 'test result: ok\. 15 passed; 0 failed;' \
+          if ! grep -Eq 'test result: ok\. 23 passed; 0 failed;' \
               "$LOGDIR/q03-work-offline-inspection.log"; then
             echo "SOURCE_PRIVATE_WORK_INSPECTION=ZERO_OR_WRONG_MATCH"
             exit 1
