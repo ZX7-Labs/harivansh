@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: aab295bf72b6fc38993bdca68ef23eb9052eab66
+      TARGET_SHA: 76dc848ecee8ede5f878419feee9b0c6dbf57365
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -107,6 +107,24 @@ jobs:
             exit 1
           fi
           echo "SOURCE_PRIVATE_S07_ORIGINAL_BODY=PASS"
+          # Test-first exact local-task claim: a digest and READY scheduler
+          # metadata alone must not mint worker authority, select a different
+          # owner task or publish original bytes. This source-private focused
+          # gate precedes the expensive pinned Qwen/LLVM native link. The
+          # original 40 exact gates still run unchanged on passing code.
+          if ! cargo test --locked -p noerith-storage --test durable_work_page_current_authority original_owner_claim_fences_exact_body_and_rejects_unauthorized_worker >"$LOGDIR/s07-current-work-claim.log" 2>&1; then
+            echo "SOURCE_PRIVATE_S07_ORIGINAL_CLAIM=FAIL"
+            python3 - "$LOGDIR/s07-current-work-claim.log" <<'PY'
+          import pathlib,re,sys
+          data=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          codes=sorted(set(re.findall(r"error\[(E[0-9]{4})\]",data)))
+          print("S07_ORIGINAL_CLAIM_FAILURE_CLASS="+("COMPILER" if codes else "TEST" if "test result: FAILED" in data else "OTHER"))
+          for code in codes[:4]:
+              print("S07_ORIGINAL_CLAIM_RUST_ERROR_CODE="+code)
+          PY
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_S07_ORIGINAL_CLAIM=PASS"
           # Link-dependent original Linux owner TTY CREATE. BEFORE the
           # pinned CMake archive exists, only CHECK the actual test-target
           # Rust compilation (do not misclassify an expected FFI link failure).
