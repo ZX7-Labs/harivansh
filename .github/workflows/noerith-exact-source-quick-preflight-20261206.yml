@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
-      TARGET_SHA: dc72524851aaef6b22686f8663921257bbf696b0
+      TARGET_SHA: a36de6204e268444fa2f8b4cf367769020ca826f
       PYTHONDONTWRITEBYTECODE: "1"
       CARGO_TERM_COLOR: never
     steps:
@@ -129,6 +129,22 @@ jobs:
             exit 1
           fi
           echo "SOURCE_PRIVATE_S03_S04_RESULT_TEST=PASS"
+          # S05 supplies an OCI-observed bounded OUTPUT CANDIDATE only.
+          # Require exactly the new adversarial runtime result test; a
+          # successful cargo exit with zero tests is not a qualification.
+          s05_test=runtime_boundary_tests::exact_oci_output_candidate_requires_completed_clean_local_utf8_with_no_truncation
+          if ! timeout 600 cargo test --locked -p noerith-sandbox-oci --lib \
+              "$s05_test" -- --exact \
+              >"$LOGDIR/s05-local-stdout-candidate-native.log" 2>&1; then
+            echo "SOURCE_PRIVATE_S05_LOCAL_STDOUT_CANDIDATE=FAIL"
+            exit 1
+          fi
+          if ! grep -Fq 'running 1 test' "$LOGDIR/s05-local-stdout-candidate-native.log" \
+              || ! grep -Fq "test $s05_test ... ok" "$LOGDIR/s05-local-stdout-candidate-native.log"; then
+            echo "SOURCE_PRIVATE_S05_LOCAL_STDOUT_CANDIDATE=ZERO_OR_WRONG_MATCH"
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_S05_LOCAL_STDOUT_CANDIDATE=PASS"
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
           test -z "$(git status --porcelain)"
           echo "SOURCE_PRIVATE_EXACT_SOURCE=PASS"
