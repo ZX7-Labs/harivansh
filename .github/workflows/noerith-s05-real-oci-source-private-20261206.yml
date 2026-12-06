@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
-      TARGET_SHA: 9c36b2f1a4b466f809a1f7371886ae695ba47731
+      TARGET_SHA: 844d8a110b20cb8e914770676792f0c6341385b8
       PINNED_IMAGE: rust@sha256:ff521445a372125ed4f76e1453a1f8098f2d05332d1601d30db1c1f62757e730
       CARGO_TERM_COLOR: never
       PYTHONDONTWRITEBYTECODE: "1"
@@ -70,6 +70,28 @@ jobs:
           print("S05_REAL_NATIVE_FAILURE_CLASS="+("COMPILER" if codes else "TEST" if "test result: FAILED" in content else "OTHER"))
           for code in codes[:4]:
               print("S05_REAL_NATIVE_RUST_ERROR_CODE="+code)
+          # Only allowlisted source basenames and integer line locations
+          # cross this private boundary; never emit lint prose, source,
+          # paths, command arguments or private runtime artifacts.
+          locations=[]
+          for entry in content.splitlines():
+              entry=entry.strip()
+              if not entry.startswith("--> "):
+                  continue
+              source=entry.removeprefix("--> ").rsplit("/",1)[-1]
+              parts=source.split(":")
+              if len(parts) >= 3 and parts[0] in {"lib.rs","runtime_boundary_tests.rs","offline_plan.rs"} and parts[1].isdigit() and parts[2].isdigit():
+                  candidate=(parts[0],int(parts[1]))
+                  if candidate not in locations:
+                      locations.append(candidate)
+          print("S05_REAL_NATIVE_LOCATION_COUNT="+str(len(locations)))
+          for name,line in locations[:8]:
+              print("S05_REAL_NATIVE_LOCATION="+name+":"+str(line))
+          import hashlib
+          messages=[line.strip() for line in content.splitlines() if line.startswith("error: ") or line.startswith("warning: ")]
+          print("S05_REAL_NATIVE_DIAGNOSTIC_COUNT="+str(len(messages)))
+          for message in messages[:6]:
+              print("S05_REAL_NATIVE_DIAGNOSTIC_SHA256_16="+hashlib.sha256(message.encode()).hexdigest()[:16])
           PY
             exit 1
           fi
