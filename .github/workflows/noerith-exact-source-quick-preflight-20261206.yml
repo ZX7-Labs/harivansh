@@ -40,8 +40,10 @@ jobs:
           cd "$ROOT"
           files=(
             crates/noerith-storage/src/work.rs
+            crates/noerith-storage/src/keys.rs
             crates/noerith-storage/src/durable_work_queue.rs
             crates/noerith-storage/tests/durable_work_queue_page.rs
+            crates/noerith-storage/tests/q03_database_key_separation.rs
             crates/noerith-storage/tests/durable_work_page_current_authority.rs
             crates/noerith-effects/src/lib.rs
             crates/noerith-effects/src/observed_work_projection.rs
