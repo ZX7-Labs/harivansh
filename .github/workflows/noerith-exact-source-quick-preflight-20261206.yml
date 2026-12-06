@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
-      TARGET_SHA: 69e51f669c5e7c5c48fa90fbe53ba2e2f21c8b31
+      TARGET_SHA: d094018b19fb3c879fbf0bcc1521ce49d0ce766a
       PYTHONDONTWRITEBYTECODE: "1"
       CARGO_TERM_COLOR: never
     steps:
@@ -42,6 +42,7 @@ jobs:
             crates/noerith-storage/src/work.rs
             crates/noerith-storage/src/keys.rs
             crates/noerith-storage/src/work_snapshot_inspection.rs
+             crates/noerith-storage/src/work_snapshot_export.rs
             crates/noerith-storage/src/durable_work_queue.rs
             crates/noerith-storage/tests/durable_work_queue_page.rs
             crates/noerith-storage/tests/q03_database_key_separation.rs
@@ -101,7 +102,7 @@ jobs:
           # must be classified as a real TEST assertion, not inferred from
           # Rustfmt, compilation, or a no-match substring.
           if ! timeout 600 cargo test --locked -p noerith-storage --lib \
-              work_snapshot_inspection_tests -- --test-threads=1 \
+              work_snapshot_ -- --test-threads=1 \
               >"$LOGDIR/q03-work-offline-inspection.log" 2>&1; then
             echo "SOURCE_PRIVATE_WORK_INSPECTION=FAIL"
             python3 - "$LOGDIR/q03-work-offline-inspection.log" <<'PY'
