@@ -77,6 +77,47 @@ jobs:
           cd "$PRIVATE"
           test -z "$(git status --porcelain)"
           echo "SOURCE_PRIVATE_STDIN_SOURCE_CUSTODY=PASS"
+          paths=(crates/noerith-sandbox-oci/src/lib.rs
+                 crates/noerith-sandbox-oci/src/runtime_boundary_tests.rs
+                 crates/noerith-sandbox-oci/tests/offline_plan.rs)
+          if ! rustfmt --check --edition 2024 "${paths[@]}" \
+              >"$RUNNER_TEMP/noerith-stdin-rustfmt.log" 2>&1; then
+            echo "SOURCE_PRIVATE_STDIN_RUSTFMT=FAIL"
+            if rustfmt --edition 2024 "${paths[@]}" \
+                >"$RUNNER_TEMP/noerith-stdin-rustfmt-generated.log" 2>&1; then
+              for file in "${paths[@]}"; do
+                python3 "$GITHUB_WORKSPACE/scripts/noerith-format-recipe.py" \
+                  --source-root "$PRIVATE" --file "$file" \
+                  --expected-revision "$TARGET_SHA"
+              done
+            else
+              echo "SOURCE_PRIVATE_STDIN_FORMAT_RECIPE=UNAVAILABLE"
+            fi
+            git -C "$PRIVATE" restore --source=HEAD --worktree -- "${paths[@]}"
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_STDIN_RUSTFMT=PASS"
+          if ! timeout 600 python3 "$PRIVATE/tools/verify_isolated_std_crate.py" \
+              crates/noerith-sandbox-oci \
+              >"$RUNNER_TEMP/noerith-stdin-isolated-native.log" 2>&1; then
+            echo "SOURCE_PRIVATE_STDIN_WHOLE_ISOLATED=FAIL"
+            python3 - "$RUNNER_TEMP/noerith-stdin-isolated-native.log" <<'PY'
+          import pathlib,re,sys
+          raw=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          stage=re.findall(r"verification error: command failed with exit code [0-9]+: (cargo [^\n]+)",raw)
+          cmd=stage[-1] if stage else ""
+          print("SOURCE_PRIVATE_STDIN_FAILED_STAGE="+(
+              "FORMAT" if "cargo fmt" in cmd else "CLIPPY" if "cargo clippy" in cmd
+              else "TEST" if "cargo test" in cmd else "METADATA" if "cargo metadata" in cmd
+              else "OTHER"))
+          for code in sorted(set(re.findall("E[0-9]{4}",raw)))[:5]:
+              print("SOURCE_PRIVATE_STDIN_RUST_ERROR_CODE="+code)
+          tests=re.findall(r"(?m)^test\s+([A-Za-z0-9_:]+)\s+\.\.\.\s+FAILED",raw)
+          print("SOURCE_PRIVATE_STDIN_FAILED_TEST_COUNT="+str(len(tests)))
+          PY
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_STDIN_WHOLE_ISOLATED=PASS"
       - name: Remove ephemeral private source and diagnostics
         if: always()
         run: rm -rf "$RUNNER_TEMP/noerith-private-source" "$RUNNER_TEMP/noerith-private-stdin-tdd" "$RUNNER_TEMP/noerith-private-stdin-tdd.log" "$RUNNER_TEMP/noerith-stdin-toolchain.log"
