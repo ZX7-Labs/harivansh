@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: 754ee2cd53a8876dcb8bf9ea3a9d264eec50569a
+      TARGET_SHA: 5de6a076e9bece72795f7a339d8c934e4e995f5a
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -170,7 +170,7 @@ jobs:
             python3 - "$LOGDIR/s07-work-cancel-clock.log" <<'PY'
           import pathlib,re,sys
           data=pathlib.Path(sys.argv[1]).read_text(errors="replace")
-          codes=sorted(set(re.findall(r"error\\[(E[0-9]{4})\\]",data)))
+          codes=sorted(set(re.findall(r"error\[(E[0-9]{4})\]",data)))
           kind="COMPILER" if codes else ("TEST" if "test result: FAILED" in data else "RUST_PARSE_OR_CARGO" if "error:" in data else "OTHER")
           print("S07_CANCEL_CLOCK_FAILURE_CLASS="+kind)
           for code in codes[:4]:
