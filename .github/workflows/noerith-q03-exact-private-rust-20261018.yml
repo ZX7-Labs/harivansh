@@ -166,7 +166,7 @@ jobs:
           # This compiles new owner TTY and work-session production code but
           # cannot claim native C++ linkage; the inherited pinned-link gate
           # still builds and runs the real ABI later in this same workflow.
-          check s04-production-feature-clippy cargo clippy --locked -p noerith-model-linux --lib --features pinned-llama-fd -- -D warnings
+          check s04-production-feature-clippy cargo clippy --locked -p noerith-model-linux --lib --features pinned-llama-fd --message-format=json -- -D warnings
           if [ "$status" -ne 0 ]; then
             echo "SOURCE_PRIVATE_S04_FEATURE_EARLY=FAIL"
             python3 - "$LOGDIR/s04-production-feature-clippy.log" <<'PY'
@@ -184,6 +184,32 @@ jobs:
               print("S04_FEATURE_RUST_ERROR_CODE="+code)
           for source,line in re.findall(r"(?m)-->\s+((?:crates/noerith-model-linux/src/)?(?:owner_session|owner_terminal)\.rs):([0-9]{1,5}):[0-9]+",raw)[:6]:
               print("S04_FEATURE_ERROR_LOCATION="+source.rsplit("/",1)[-1]+":"+line)
+          # Source-private structured diagnostic, no private diagnostic text.
+          # Names and error spans remain in the encrypted raw log; export ONLY
+          # Rust/Clippy code plus allowlisted basename and numeric line.
+          import json
+          for ln in raw.splitlines():
+              try:
+                  event=json.loads(ln)
+              except (ValueError, TypeError):
+                  continue
+              if event.get("reason")!="compiler-message":
+                  continue
+              message=event.get("message",{})
+              if message.get("level")!="error":
+                  continue
+              codeobj=message.get("code")
+              lint=codeobj.get("code") if isinstance(codeobj,dict) else None
+              if isinstance(lint,str) and re.fullmatch(r"(?:E[0-9]{4}|clippy::[a-z_0-9]+)",lint):
+                  print("S04_FEATURE_EXACT_LINT="+lint)
+              for span in message.get("spans",[])[:6]:
+                  if not span.get("is_primary"):
+                      continue
+                  file=span.get("file_name","")
+                  line=span.get("line_start")
+                  basename=file.rsplit("/",1)[-1]
+                  if basename in {"owner_terminal.rs","owner_session.rs","lib.rs","loaded_single_file.rs","source_output_fence.rs","unix_text_output.rs","work.rs","durable_work_queue.rs"} and isinstance(line,int) and 1<=line<=100000:
+                      print("S04_FEATURE_EXACT_LOCATION="+basename+":"+str(line))
           PY
             exit 1
           fi
