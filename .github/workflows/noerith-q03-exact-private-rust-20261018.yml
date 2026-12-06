@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: 5e3e46121e30465de796e4a49fb8aff41d127713
+      TARGET_SHA: 2dcbc9d40f66f470041f73787803ff454784acdc
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -70,6 +70,24 @@ jobs:
           git restore --source=HEAD --worktree -- crates/noerith-sandbox-oci/src/lib.rs crates/noerith-sandbox-oci/src/runtime_boundary_tests.rs crates/noerith-sandbox-oci/tests/offline_plan.rs crates/noerith-effects/src/dispatch_attempt.rs crates/noerith-effects/tests/dispatch_attempt_contract.rs crates/noerith-broker/src/runtime.rs crates/noerith-broker/src/source_bound_runtime.rs crates/noerith-broker/tests/s03_controlled_release.rs
           git diff --exit-code --quiet
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          # Cheap exact pinned-toolchain gate BEFORE real GGUF C++/Rust,
+          # workspace build, provider work and all inherited security suites.
+          # A formatting failure is not eligible for full qualification; the
+          # successful path still executes every existing EXACT_* gate below.
+          # Private formatter diagnostics stay encrypted; only authenticated
+          # source-free recipes are emitted for the two changed work owners.
+          if ! cargo fmt --all -- --check >"$LOGDIR/preflight-format.log" 2>&1; then
+            echo "SOURCE_PRIVATE_PREFLIGHT_FORMAT=FAIL"
+            cargo fmt --all >"$LOGDIR/preflight-format-generation.log" 2>&1
+            for file in crates/noerith-storage/src/work.rs crates/noerith-storage/src/sqlite_custody.rs crates/noerith-effects/src/effect_runtime.rs crates/noerith-effects/src/lib.rs crates/noerith-effects/src/dispatch_attempt.rs crates/noerith-effects/src/runtime.rs crates/noerith-effects/tests/s03_integrity.rs crates/noerith-effects/tests/s03_foundation.rs crates/noerith-storage/src/user_turn_journal.rs crates/noerith-storage/src/engine.rs crates/noerith-storage/src/opened_text_file.rs crates/noerith-storage/tests/s02_opened_text_file.rs crates/noerith-storage/src/lib.rs crates/noerith-storage/tests/s03_user_turn_delivery.rs crates/noerith-model-linux/src/signed_file_admission.rs crates/noerith-model-linux/src/loaded_single_file.rs crates/noerith-model-linux/src/unix_text_output.rs crates/noerith-model-linux/src/owner_session.rs crates/noerith-model-linux/src/owner_terminal.rs crates/noerith-model-linux/src/owner_sealed_keys.rs crates/noerith-model-linux/src/lib.rs crates/noerith-model-linux/src/source_output_fence.rs crates/noerith-model-linux/tests/source_fenced_output.rs crates/noerith-model-linux/tests/sealed_owner_q03_lifecycle.rs crates/noerith-broker/src/local_note_provider.rs crates/noerith-broker/src/ledger_graph.rs crates/noerith-broker/src/runtime.rs crates/noerith-broker/src/release_freshness.rs crates/noerith-broker/src/source_bound_runtime.rs crates/noerith-broker/tests/s03_release_freshness.rs crates/noerith-broker/src/transport_capture.rs crates/noerith-broker/src/types.rs crates/noerith-storage/src/keys.rs crates/noerith-broker/src/lib.rs crates/noerith-broker/tests/s03_local_note_provider.rs crates/noerith-broker/tests/s03_controlled_release.rs crates/noerith-broker/tests/s03_s04_ledger_bound_graph.rs crates/noerith-broker/tests/s03_local_note_blob_memory.rs crates/noerith-broker/tests/s03_transport_capture.rs crates/noerith-storage/src/durable_work_queue.rs crates/noerith-storage/tests/durable_work_queue_page.rs crates/noerith-effects/src/types.rs crates/noerith-storage/tests/durable_work_page_current_authority.rs; do
+              python3 "$GITHUB_WORKSPACE/scripts/noerith-format-recipe.py" \
+                --source-root "$ROOT" --file "$file" --expected-revision "$TARGET_SHA"
+            done
+            git restore --source=HEAD --worktree .
+            git diff --exit-code --quiet
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_PREFLIGHT_FORMAT=PASS"
           # Test-first S03 RED/GREEN on one original encrypted effect-attempt
           # owner. Fail before expensive native model gates; the original 40
           # protected gates still execute once this independent proof passes.
@@ -206,24 +224,6 @@ jobs:
             exit 1
           fi
           echo "SOURCE_PRIVATE_SEALED_OUTPUT_JOURNAL=PASS"
-          # Cheap exact pinned-toolchain gate BEFORE real GGUF C++/Rust,
-          # workspace build, provider work and all inherited security suites.
-          # A formatting failure is not eligible for full qualification; the
-          # successful path still executes every existing EXACT_* gate below.
-          # Private formatter diagnostics stay encrypted; only authenticated
-          # source-free recipes are emitted for the two changed work owners.
-          if ! cargo fmt --all -- --check >"$LOGDIR/preflight-format.log" 2>&1; then
-            echo "SOURCE_PRIVATE_PREFLIGHT_FORMAT=FAIL"
-            cargo fmt --all >"$LOGDIR/preflight-format-generation.log" 2>&1
-            for file in crates/noerith-storage/src/work.rs crates/noerith-storage/src/sqlite_custody.rs crates/noerith-effects/src/effect_runtime.rs crates/noerith-effects/src/lib.rs crates/noerith-effects/src/dispatch_attempt.rs crates/noerith-effects/src/runtime.rs crates/noerith-effects/tests/s03_integrity.rs crates/noerith-effects/tests/s03_foundation.rs crates/noerith-storage/src/user_turn_journal.rs crates/noerith-storage/src/engine.rs crates/noerith-storage/src/opened_text_file.rs crates/noerith-storage/tests/s02_opened_text_file.rs crates/noerith-storage/src/lib.rs crates/noerith-storage/tests/s03_user_turn_delivery.rs crates/noerith-model-linux/src/signed_file_admission.rs crates/noerith-model-linux/src/loaded_single_file.rs crates/noerith-model-linux/src/unix_text_output.rs crates/noerith-model-linux/src/owner_session.rs crates/noerith-model-linux/src/owner_terminal.rs crates/noerith-model-linux/src/owner_sealed_keys.rs crates/noerith-model-linux/src/lib.rs crates/noerith-model-linux/src/source_output_fence.rs crates/noerith-model-linux/tests/source_fenced_output.rs crates/noerith-model-linux/tests/sealed_owner_q03_lifecycle.rs crates/noerith-broker/src/local_note_provider.rs crates/noerith-broker/src/ledger_graph.rs crates/noerith-broker/src/runtime.rs crates/noerith-broker/src/release_freshness.rs crates/noerith-broker/src/source_bound_runtime.rs crates/noerith-broker/tests/s03_release_freshness.rs crates/noerith-broker/src/transport_capture.rs crates/noerith-broker/src/types.rs crates/noerith-storage/src/keys.rs crates/noerith-broker/src/lib.rs crates/noerith-broker/tests/s03_local_note_provider.rs crates/noerith-broker/tests/s03_controlled_release.rs crates/noerith-broker/tests/s03_s04_ledger_bound_graph.rs crates/noerith-broker/tests/s03_local_note_blob_memory.rs crates/noerith-broker/tests/s03_transport_capture.rs crates/noerith-storage/src/durable_work_queue.rs crates/noerith-storage/tests/durable_work_queue_page.rs crates/noerith-effects/src/types.rs crates/noerith-storage/tests/durable_work_page_current_authority.rs; do
-              python3 "$GITHUB_WORKSPACE/scripts/noerith-format-recipe.py" \
-                --source-root "$ROOT" --file "$file" --expected-revision "$TARGET_SHA"
-            done
-            git restore --source=HEAD --worktree .
-            git diff --exit-code --quiet
-            exit 1
-          fi
-          echo "SOURCE_PRIVATE_PREFLIGHT_FORMAT=PASS"
           # Q06's separate Cargo workspace is not covered by cargo fmt --all.
           # This is an ADDITIONAL quality gate; source-free recipes include
           # ONLY its two explicitly allowlisted CLI files. Do not publish
