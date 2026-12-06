@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: 444d7e96a9776fcf75d68211f898ae308c0f0e20
+      TARGET_SHA: 4effc101a472519b6cdc3ab8fa32e83fed596457
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -124,6 +124,24 @@ jobs:
             exit 1
           fi
           echo "SOURCE_PRIVATE_S03_LOCAL_ONLY_SCOPE=PASS"
+          # The bounded owner page must reject inconsistent original
+          # SQLCipher work_items/work_queue state, not merely valid enum names.
+          # Test first, before formatting/GGUF; the parent still runs all
+          # unchanged source-private gates when this new proof is green.
+          if ! cargo test --locked -p noerith-storage --test durable_work_queue_page actual_sqlcipher_page_denies_work_queue_state_mismatch_and_missing_row >"$LOGDIR/s07-queue-state-integrity.log" 2>&1; then
+            echo "SOURCE_PRIVATE_S07_QUEUE_INTEGRITY=FAIL"
+            python3 - "$LOGDIR/s07-queue-state-integrity.log" <<'PY'
+          import pathlib,re,sys
+          data=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          codes=sorted(set(re.findall(r"error\[(E[0-9]{4})\]",data)))
+          kind="COMPILER" if codes else "TEST" if "test result: FAILED" in data else "OTHER"
+          print("S07_QUEUE_INTEGRITY_FAILURE_CLASS="+kind)
+          for code in codes[:4]:
+              print("S07_QUEUE_INTEGRITY_RUST_ERROR_CODE="+code)
+          PY
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_S07_QUEUE_INTEGRITY=PASS"
           # Cheap exact pinned-toolchain gate BEFORE real GGUF C++/Rust,
           # workspace build, provider work and all inherited security suites.
           # A formatting failure is not eligible for full qualification; the
