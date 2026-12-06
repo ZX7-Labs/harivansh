@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: 2494cb23aa030e6eae3d7ccedda1b07eaaa338c3
+      TARGET_SHA: 6b53b8f61fd2fb1dd045ad60c1b2f7e28a1bff9b
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -107,6 +107,27 @@ jobs:
             exit 1
           fi
           echo "SOURCE_PRIVATE_PREFLIGHT_FORMAT=PASS"
+          # MOVE (never duplicate/skip) the original strict opt-in native
+          # feature Clippy gate BEFORE the costly Qwen/GGUF compilation.
+          # This compiles new owner TTY and work-session production code but
+          # cannot claim native C++ linkage; the inherited pinned-link gate
+          # still builds and runs the real ABI later in this same workflow.
+          check s04-production-feature-clippy cargo clippy --locked -p noerith-model-linux --lib --features pinned-llama-fd -- -D warnings
+          if [ "$status" -ne 0 ]; then
+            echo "SOURCE_PRIVATE_S04_FEATURE_EARLY=FAIL"
+            python3 - "$LOGDIR/s04-production-feature-clippy.log" <<'PY'
+          import pathlib,re,sys
+          raw=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          codes=sorted(set(re.findall(r"error\[(E[0-9]{4})\]",raw)))
+          print("S04_FEATURE_FAILURE_CLASS="+("COMPILER" if codes else "RUST_OR_CLIPPY"))
+          for code in codes[:6]:
+              print("S04_FEATURE_RUST_ERROR_CODE="+code)
+          for source,line in re.findall(r"(?m)-->\s+((?:crates/noerith-model-linux/src/)?(?:owner_session|owner_terminal)\.rs):([0-9]{1,5}):[0-9]+",raw)[:6]:
+              print("S04_FEATURE_ERROR_LOCATION="+source.rsplit("/",1)[-1]+":"+line)
+          PY
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_S04_FEATURE_EARLY=PASS"
           # Test-first S03 RED/GREEN on one original encrypted effect-attempt
           # owner. Fail before expensive native model gates; the original 40
           # protected gates still execute once this independent proof passes.
@@ -735,11 +756,6 @@ jobs:
           check local-llama-text cargo test --locked -p noerith-model-local --lib model_execution::tests
           check local-unix-runtime cargo test --locked -p noerith-model-local --lib unix_runtime
           check local-linux-kernel-peer cargo test --locked -p noerith-model-linux --lib linux_peer::tests
-          # Unlike cfg(test) protocol fixtures, this checks the opt-in
-          # production compilation path without needing a test-only fake C ABI.
-          # cargo clippy --lib does not link the native library: real pinned
-          # C++/GGML linkage remains an independent mandatory native gate.
-          check s04-production-feature-clippy cargo clippy --locked -p noerith-model-linux --lib --features pinned-llama-fd -- -D warnings
           check s04-native-cxx-fd env NOERITH_TEST_SANITIZERS=1 sh native/noerith_llama_fd/tests/run_fd_custody_test.sh
           check s04-signed-verity-fd-rust cargo test --locked -p noerith-model-linux --lib signed_
           check s04-pinned-header sh native/noerith_llama_fd/tests/check_pinned_header.sh
