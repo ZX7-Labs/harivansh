@@ -138,6 +138,25 @@ jobs:
                     (category if category in allowed else "OTHER"))
           if "SqliteFailure" in data:
               print("SOURCE_PRIVATE_WORK_INSPECTION_SQLITE_FAILURE=true")
+          # Only normalized rusqlite enum discriminants; never render SQL,
+          # database names, user bytes, stack traces or raw panic text.
+          sqlite_kind=re.search(
+              r"a quiescent real encrypted WORK source must pass read-only inspection: Sqlite\\(([A-Za-z]+)",
+              data)
+          allowed_kinds={
+              "QueryReturnedNoRows","InvalidColumnType","FromSqlConversionFailure",
+              "SqliteFailure","InvalidQuery","InvalidColumnIndex","ExecuteReturnedResults",
+              "InvalidParameterCount","MultipleStatement","IntegralValueOutOfRange",
+          }
+          if sqlite_kind:
+              kind=sqlite_kind.group(1)
+              print("SOURCE_PRIVATE_WORK_INSPECTION_SQLITE_KIND="+
+                    (kind if kind in allowed_kinds else "OTHER"))
+          for kind in ("QueryReturnedNoRows","InvalidColumnType","FromSqlConversionFailure",
+                       "InvalidQuery","SqliteFailure"):
+              if kind in data:
+                  print("SOURCE_PRIVATE_WORK_INSPECTION_KIND_PRESENT="+kind)
+
           if "foreign key mismatch" in data:
               print("SOURCE_PRIVATE_WORK_INSPECTION_FOREIGN_KEY_MISMATCH=true")
           PY
