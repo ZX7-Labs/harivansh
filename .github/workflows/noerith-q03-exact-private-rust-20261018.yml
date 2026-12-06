@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: a2455b28d027df3ff0c04c63693c05919d769985
+      TARGET_SHA: 35ab4be25fbe4820138cf997dc2b1e26d113bea6
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -59,15 +59,15 @@ jobs:
           # Early source-free isolated-Rustfmt diagnostics, BEFORE expensive
           # native/model gates. Only copy-ranges/hashes leave the private
           # checkout; discard formatted working-tree bytes before executing.
-          if rustfmt --edition 2024 crates/noerith-sandbox-oci/src/lib.rs crates/noerith-sandbox-oci/src/runtime_boundary_tests.rs crates/noerith-sandbox-oci/tests/offline_plan.rs crates/noerith-effects/src/dispatch_attempt.rs crates/noerith-effects/tests/dispatch_attempt_contract.rs crates/noerith-broker/src/runtime.rs crates/noerith-broker/src/source_bound_runtime.rs crates/noerith-broker/tests/s03_controlled_release.rs crates/noerith-effects/src/observed_work_projection.rs crates/noerith-effects/tests/s03_s04_observed_work_bridge.rs crates/noerith-storage/src/work.rs crates/noerith-storage/src/durable_work_queue.rs crates/noerith-storage/tests/durable_work_queue_page.rs >"$LOGDIR/isolated-format-generation.log" 2>&1; then
-            for file in crates/noerith-sandbox-oci/src/lib.rs crates/noerith-sandbox-oci/src/runtime_boundary_tests.rs crates/noerith-sandbox-oci/tests/offline_plan.rs crates/noerith-effects/src/dispatch_attempt.rs crates/noerith-effects/tests/dispatch_attempt_contract.rs crates/noerith-broker/src/runtime.rs crates/noerith-broker/src/source_bound_runtime.rs crates/noerith-broker/tests/s03_controlled_release.rs crates/noerith-effects/src/observed_work_projection.rs crates/noerith-effects/tests/s03_s04_observed_work_bridge.rs crates/noerith-storage/src/work.rs crates/noerith-storage/src/durable_work_queue.rs crates/noerith-storage/tests/durable_work_queue_page.rs; do
+          if rustfmt --edition 2024 crates/noerith-sandbox-oci/src/lib.rs crates/noerith-sandbox-oci/src/runtime_boundary_tests.rs crates/noerith-sandbox-oci/tests/offline_plan.rs crates/noerith-effects/src/dispatch_attempt.rs crates/noerith-effects/tests/dispatch_attempt_contract.rs crates/noerith-broker/src/runtime.rs crates/noerith-broker/src/source_bound_runtime.rs crates/noerith-broker/tests/s03_controlled_release.rs crates/noerith-effects/src/observed_work_projection.rs crates/noerith-effects/tests/s03_s04_observed_work_bridge.rs crates/noerith-storage/src/work.rs crates/noerith-storage/src/durable_work_queue.rs crates/noerith-storage/tests/durable_work_queue_page.rs crates/noerith-cognition/src/graph.rs >"$LOGDIR/isolated-format-generation.log" 2>&1; then
+            for file in crates/noerith-sandbox-oci/src/lib.rs crates/noerith-sandbox-oci/src/runtime_boundary_tests.rs crates/noerith-sandbox-oci/tests/offline_plan.rs crates/noerith-effects/src/dispatch_attempt.rs crates/noerith-effects/tests/dispatch_attempt_contract.rs crates/noerith-broker/src/runtime.rs crates/noerith-broker/src/source_bound_runtime.rs crates/noerith-broker/tests/s03_controlled_release.rs crates/noerith-effects/src/observed_work_projection.rs crates/noerith-effects/tests/s03_s04_observed_work_bridge.rs crates/noerith-storage/src/work.rs crates/noerith-storage/src/durable_work_queue.rs crates/noerith-storage/tests/durable_work_queue_page.rs crates/noerith-cognition/src/graph.rs; do
               python3 "$GITHUB_WORKSPACE/scripts/noerith-format-recipe.py" \
                 --source-root "$ROOT" --file "$file" --expected-revision "$TARGET_SHA"
             done
           else
             echo "ISOLATED_FORMAT_RECIPE=UNAVAILABLE"
           fi
-          git restore --source=HEAD --worktree -- crates/noerith-sandbox-oci/src/lib.rs crates/noerith-sandbox-oci/src/runtime_boundary_tests.rs crates/noerith-sandbox-oci/tests/offline_plan.rs crates/noerith-effects/src/dispatch_attempt.rs crates/noerith-effects/tests/dispatch_attempt_contract.rs crates/noerith-broker/src/runtime.rs crates/noerith-broker/src/source_bound_runtime.rs crates/noerith-broker/tests/s03_controlled_release.rs crates/noerith-effects/src/observed_work_projection.rs crates/noerith-effects/tests/s03_s04_observed_work_bridge.rs crates/noerith-storage/src/work.rs crates/noerith-storage/src/durable_work_queue.rs crates/noerith-storage/tests/durable_work_queue_page.rs
+          git restore --source=HEAD --worktree -- crates/noerith-sandbox-oci/src/lib.rs crates/noerith-sandbox-oci/src/runtime_boundary_tests.rs crates/noerith-sandbox-oci/tests/offline_plan.rs crates/noerith-effects/src/dispatch_attempt.rs crates/noerith-effects/tests/dispatch_attempt_contract.rs crates/noerith-broker/src/runtime.rs crates/noerith-broker/src/source_bound_runtime.rs crates/noerith-broker/tests/s03_controlled_release.rs crates/noerith-effects/src/observed_work_projection.rs crates/noerith-effects/tests/s03_s04_observed_work_bridge.rs crates/noerith-storage/src/work.rs crates/noerith-storage/src/durable_work_queue.rs crates/noerith-storage/tests/durable_work_queue_page.rs crates/noerith-cognition/src/graph.rs
           git diff --exit-code --quiet
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
           # Cheap real-Docker qualifier SELF-TEST: source-private pure-Python
