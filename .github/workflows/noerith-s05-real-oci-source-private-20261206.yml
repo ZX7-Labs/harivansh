@@ -215,11 +215,11 @@ jobs:
           import json,os,pathlib,re,subprocess,sys,tempfile
           source=pathlib.Path(sys.argv[1]).read_text()
           image=sys.argv[2]
-          match=re.search(r"const PRE_START_INSPECT_FORMAT: &str = concat!\\((.*?)\\);",source,re.S)
+          match=re.search(r"const PRE_START_INSPECT_FORMAT: &str = concat!\((.*?)\);",source,re.S)
           if match is None: raise SystemExit("S05_DIAG_PRESTART_FORMAT=UNAVAILABLE")
-          clean="\\n".join(row.split("//",1)[0] for row in match.group(1).splitlines())
-          fmt="".join(json.loads(m.group(0)) for m in re.finditer(r'"(?:\\\\.|[^"\\\\])*"',clean))
-          if fmt.count("\\t") != 26: raise SystemExit("S05_DIAG_PRESTART_TEMPLATE=UNEXPECTED")
+          clean="\n".join(row.split("//",1)[0] for row in match.group(1).splitlines())
+          fmt="".join(json.loads(m.group(0)) for m in re.finditer(r'"(?:\\.|[^"\\])*"',clean))
+          if fmt.count("\t") != 26: raise SystemExit("S05_DIAG_PRESTART_TEMPLATE=UNEXPECTED")
           env={"PATH":"/usr/bin:/bin","HOME":"/var/empty","LANG":"C",
                "DOCKER_HOST":"unix:///var/run/docker.sock",
                "DOCKER_CONFIG":"/var/empty"}
@@ -254,7 +254,7 @@ jobs:
                       inspect=command("inspect",fmt,identifier)
                       print("S05_DIAG_INSPECT="+("PASS" if inspect.returncode==0 else "FAIL"))
                       if inspect.returncode==0:
-                          values=inspect.stdout.decode("utf-8",errors="replace").removesuffix("\\n").split("\\t")
+                          values=inspect.stdout.decode("utf-8",errors="replace").removesuffix("\n").split("\t")
                           print("S05_DIAG_FIELD_COUNT="+str(len(values)))
                           expected={1:'"65532:65532"',2:'"none"',3:'true',
                                     7:'134217728',8:'134217728',9:'750000000',
