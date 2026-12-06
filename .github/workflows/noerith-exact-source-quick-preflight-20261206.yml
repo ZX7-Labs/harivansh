@@ -8,9 +8,9 @@ permissions:
 jobs:
   source-exact-preflight:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 35
     env:
-      TARGET_SHA: 75bb411bad4d8fcbbfa5ef0d7d1ef0b674a15bf9
+      TARGET_SHA: 4e5faaf7123416a85154838afea15a8bd22c73da
       PYTHONDONTWRITEBYTECODE: "1"
       CARGO_TERM_COLOR: never
     steps:
@@ -71,6 +71,41 @@ jobs:
             exit 1
           fi
           echo "SOURCE_PRIVATE_CURRENT_OCI_SELFTEST=PASS"
+          # Focused source-exact compiler checks, not tests or substitute
+          # for the full 40 protected gates and linked kernel-PTY execution.
+          # All raw diagnostics remain private and are securely deleted.
+          if ! timeout 1200 cargo check --locked -p noerith-storage --test durable_work_queue_page \
+              >"$LOGDIR/original-result-storage-compile.log" 2>&1; then
+            echo "SOURCE_PRIVATE_S07_RESULT_STORAGE_COMPILE=FAIL"
+            python3 - "$LOGDIR/original-result-storage-compile.log" <<'PY'
+          import pathlib,re,sys
+          content=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          codes=sorted(set(re.findall(r"error\\[(E[0-9]{4})\\]",content)))
+          print("SOURCE_PRIVATE_RUST_ERROR_COUNT="+str(len(codes)))
+          for code in codes[:6]: print("SOURCE_PRIVATE_RUST_ERROR_CODE="+code)
+          PY
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_S07_RESULT_STORAGE_COMPILE=PASS"
+          if ! timeout 1200 cargo check --locked -p noerith-model-linux --lib --features pinned-llama-fd \
+              >"$LOGDIR/original-result-tty-compile.log" 2>&1; then
+            echo "SOURCE_PRIVATE_S07_RESULT_TTY_COMPILE=FAIL"
+            python3 - "$LOGDIR/original-result-tty-compile.log" <<'PY'
+          import pathlib,re,sys
+          content=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          codes=sorted(set(re.findall(r"error\\[(E[0-9]{4})\\]",content)))
+          print("SOURCE_PRIVATE_RUST_ERROR_COUNT="+str(len(codes)))
+          for code in codes[:6]: print("SOURCE_PRIVATE_RUST_ERROR_CODE="+code)
+          PY
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_S07_RESULT_TTY_COMPILE=PASS"
+          if ! timeout 1200 cargo check --locked -p noerith-effects --test s03_s04_observed_work_bridge \
+              >"$LOGDIR/s03-s04-observation-compile.log" 2>&1; then
+            echo "SOURCE_PRIVATE_S03_S04_RESULT_COMPILE=FAIL"
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_S03_S04_RESULT_COMPILE=PASS"
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
           test -z "$(git status --porcelain)"
           echo "SOURCE_PRIVATE_EXACT_SOURCE=PASS"
