@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: 037a00a6d09790eb2c3c129e9fabb9cd373c75fb
+      TARGET_SHA: 55ddfbc013d72b54e92da743eaefb1f3b97548d4
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -107,12 +107,13 @@ jobs:
             exit 1
           fi
           echo "SOURCE_PRIVATE_S07_ORIGINAL_BODY=PASS"
-          # Genuine original kernel TTY owner task CREATE -> encrypted
-          # original body -> separately held CREATE/DISPLAY -> journaled
-          # one-use kernel output. New independent early RED/GREEN gate;
-          # all existing 40 protected gates remain mandatory and unchanged.
-          if ! cargo test --locked -p noerith-model-linux --features pinned-llama-fd --lib genuine_owner_keyboard_create_persists_original_body_and_journals_tty_ack >"$LOGDIR/s07-owner-tty-create-focused.log" 2>&1; then
-            echo "SOURCE_PRIVATE_S07_TTY_CREATE=FAIL"
+          # Link-dependent original Linux owner TTY CREATE. BEFORE the
+          # pinned CMake archive exists, only CHECK the actual test-target
+          # Rust compilation (do not misclassify an expected FFI link failure).
+          # The unfiltered native Rust feature test AND exact one-test proof
+          # run after the reviewed llama.cpp/GGML CMake link below.
+          if ! cargo check --locked -p noerith-model-linux --all-targets --features pinned-llama-fd >"$LOGDIR/s07-owner-tty-create-focused.log" 2>&1; then
+            echo "SOURCE_PRIVATE_S07_TTY_CREATE_COMPILE=FAIL"
             python3 - "$LOGDIR/s07-owner-tty-create-focused.log" <<'PY'
           import pathlib,re,sys
           data=pathlib.Path(sys.argv[1]).read_text(errors="replace")
@@ -123,7 +124,7 @@ jobs:
           PY
             exit 1
           fi
-          echo "SOURCE_PRIVATE_S07_TTY_CREATE=PASS"
+          echo "SOURCE_PRIVATE_S07_TTY_CREATE_COMPILE=PASS"
           # Cheap exact pinned-toolchain gate BEFORE real GGUF C++/Rust,
           # workspace build, provider work and all inherited security suites.
           # A formatting failure is not eligible for full qualification; the
@@ -809,6 +810,15 @@ jobs:
             echo "EXACT_s04-rust-native-feature-link=PASS"
           else
             echo "EXACT_s04-rust-native-feature-link=FAIL"
+            status=1
+          fi
+          # The exact original canonical PTY CREATE (not zero matching
+          # tests or a pre-link cargo check) must run through the same pinned
+          # native archive, separately from all original full-suite tests.
+          if grep -Fqx 'NOERITH_S07_ORIGINAL_TTY_CREATE_NATIVE=PASS' "$LOGDIR/s04-pinned-header.log"; then
+            echo "SOURCE_PRIVATE_S07_TTY_CREATE=PASS"
+          else
+            echo "SOURCE_PRIVATE_S07_TTY_CREATE=FAIL"
             status=1
           fi
           # Strictly source-free failure classes; ALL raw compiler/source
