@@ -72,6 +72,29 @@ jobs:
             exit 1
           fi
           echo "SOURCE_PRIVATE_CURRENT_RUSTFMT=PASS"
+          # Cheap whole-root Rustfmt closes the gap left by handpicked owner
+          # lists. S05 zero-dependency crate is separately checked above and
+          # by its protected isolated runner below. Private diffs never cross
+          # the public relay: only exact SHA256/codepoint copy-range recipes.
+          if ! cargo fmt --all -- --check >"$LOGDIR/workspace-rustfmt-check.log" 2>&1; then
+            echo "SOURCE_PRIVATE_WORKSPACE_RUSTFMT=FAIL"
+            if cargo fmt --all >"$LOGDIR/workspace-rustfmt-generate.log" 2>&1; then
+              while IFS= read -r -d '' file; do
+                case "$file" in
+                  *.rs)
+                    python3 "$GITHUB_WORKSPACE/scripts/noerith-format-recipe.py" \
+                      --source-root "$ROOT" --file "$file" --expected-revision "$TARGET_SHA"
+                    ;;
+                esac
+              done < <(git diff --name-only --diff-filter=M -z)
+            else
+              echo "SOURCE_PRIVATE_WORKSPACE_FORMAT_RECIPE=UNAVAILABLE"
+            fi
+            git restore --source=HEAD --worktree -- .
+            test -z "$(git status --porcelain)"
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_WORKSPACE_RUSTFMT=PASS"
           if ! python3 tools/verify_linux_oci_sandbox.py --self-test-only >"$LOGDIR/oci-selftest.log" 2>&1; then
             echo "SOURCE_PRIVATE_CURRENT_OCI_SELFTEST=FAIL"
             exit 1
