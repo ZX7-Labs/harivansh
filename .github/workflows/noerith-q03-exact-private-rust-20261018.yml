@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: 114e2ebd8a174baa8c8c57844432ab29ba1939c2
+      TARGET_SHA: a0422af83b2f69b8cac43f1ed201f37c280c96c2
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -89,6 +89,24 @@ jobs:
             exit 1
           fi
           echo "SOURCE_PRIVATE_S07_CURRENT_CREATE=PASS"
+          # Real original body inside the SAME encrypted local-only work
+          # transaction and a DIFFERENT held READ grant. This is an additional
+          # cheap S07 RED/GREEN dependency, not a replacement for any of the
+          # 40 unchanged source-private native/OCI/security gates below.
+          if ! cargo test --locked -p noerith-storage --test durable_work_page_current_authority original_owner_body_is_atomic_sqlcipher_and_independently_held_after_reopen >"$LOGDIR/s07-original-body-focused.log" 2>&1; then
+            echo "SOURCE_PRIVATE_S07_ORIGINAL_BODY=FAIL"
+            python3 - "$LOGDIR/s07-original-body-focused.log" <<'PY'
+          import pathlib,re,sys
+          data=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          errors=sorted(set(re.findall(r"error\[(E[0-9]{4})\]",data)))
+          category="COMPILER" if errors else ("TEST" if "test result: FAILED" in data else "OTHER")
+          print("S07_ORIGINAL_BODY_FAILURE_CLASS="+category)
+          for item in errors[:5]:
+              print("S07_ORIGINAL_BODY_RUST_ERROR_CODE="+item)
+          PY
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_S07_ORIGINAL_BODY=PASS"
           # Cheap exact pinned-toolchain gate BEFORE real GGUF C++/Rust,
           # workspace build, provider work and all inherited security suites.
           # A formatting failure is not eligible for full qualification; the
