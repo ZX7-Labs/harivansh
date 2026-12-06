@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: a5f443576ffa39dbe84faeefe44bece95e4bb813
+      TARGET_SHA: ed1425387a76ef7308a3752792b0670a1fd61c3c
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -151,7 +151,11 @@ jobs:
           import pathlib,re,sys
           data=pathlib.Path(sys.argv[1]).read_text(errors="replace")
           codes=sorted(set(re.findall(r"error\[(E[0-9]{4})\]",data)))
-          print("S07_CURRENT_PAGE_FAILURE_CLASS="+("COMPILER" if codes else "TEST" if "test result: FAILED" in data else "OTHER"))
+          failure_class="COMPILER" if codes else (
+              "TEST" if "test result: FAILED" in data else (
+              "RUST_PARSE_OR_CARGO" if "error:" in data or "no rules expected" in data else "OTHER"
+          ))
+          print("S07_CURRENT_PAGE_FAILURE_CLASS="+failure_class)
           for code in codes[:4]:
               print("S07_CURRENT_PAGE_RUST_ERROR_CODE="+code)
           PY
