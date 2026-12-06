@@ -129,21 +129,24 @@ jobs:
             exit 1
           fi
           echo "SOURCE_PRIVATE_S03_S04_RESULT_TEST=PASS"
-          # S05 supplies an OCI-observed bounded OUTPUT CANDIDATE only.
-          # Require exactly the new adversarial runtime result test; a
-          # successful cargo exit with zero tests is not a qualification.
-          s05_test=runtime_boundary_tests::exact_oci_output_candidate_requires_completed_clean_local_utf8_with_no_truncation
-          if ! timeout 600 cargo test --locked -p noerith-sandbox-oci --lib \
-              "$s05_test" -- --exact \
+          # Reuse the existing source-private isolated *zero-dependency*
+          # verifier: S05 is intentionally OUTSIDE the root Cargo workspace.
+          # It executes metadata, rustfmt, clippy -D warnings and ALL real
+          # S05 runtime tests, including the new positive/adversarial result
+          # candidate. Do not weaken this to a cargo check or a zero-match.
+          if ! timeout 900 python3 tools/verify_isolated_std_crate.py \
+              crates/noerith-sandbox-oci \
               >"$LOGDIR/s05-local-stdout-candidate-native.log" 2>&1; then
             echo "SOURCE_PRIVATE_S05_LOCAL_STDOUT_CANDIDATE=FAIL"
             exit 1
           fi
-          if ! grep -Fq 'running 1 test' "$LOGDIR/s05-local-stdout-candidate-native.log" \
-              || ! grep -Fq "test $s05_test ... ok" "$LOGDIR/s05-local-stdout-candidate-native.log"; then
+          if ! grep -Fq \
+              'test runtime_boundary_tests::exact_oci_output_candidate_requires_completed_clean_local_utf8_with_no_truncation ... ok' \
+              "$LOGDIR/s05-local-stdout-candidate-native.log"; then
             echo "SOURCE_PRIVATE_S05_LOCAL_STDOUT_CANDIDATE=ZERO_OR_WRONG_MATCH"
             exit 1
           fi
+          echo "SOURCE_PRIVATE_S05_ALL_ISOLATED_RUST_GATES=PASS"
           echo "SOURCE_PRIVATE_S05_LOCAL_STDOUT_CANDIDATE=PASS"
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
           test -z "$(git status --porcelain)"
