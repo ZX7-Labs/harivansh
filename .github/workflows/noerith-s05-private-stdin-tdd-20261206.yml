@@ -1,0 +1,82 @@
+name: NOERITH S05 source-private original stdin native TDD
+on:
+  push:
+    branches: [build/noerith-q03-isolated-verification-20261018]
+    paths: [.github/workflows/noerith-s05-private-stdin-tdd-20261206.yml]
+permissions:
+  contents: read
+jobs:
+  source-private-stdin:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      TARGET_SHA: b4b316a56b333d32a9216cec9782467f6142c18d
+      RUSTUP_TOOLCHAIN: "1.98.1"
+      CARGO_TERM_COLOR: never
+      CARGO_NET_OFFLINE: "true"
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify and fetch exact private source
+        env:
+          PRIVATE_READ_TOKEN: ${{ secrets.PRIVATE_READ_TOKEN }}
+        run: |
+          set -euo pipefail
+          bash tests/test-noerith-relay-contract.sh
+          bash scripts/checkout-noerith-private.sh
+      - name: Run isolated exact S05 stdin test without revealing private source
+        shell: bash
+        run: |
+          set -euo pipefail
+          PRIVATE="$RUNNER_TEMP/noerith-private-source"
+          WORK="$RUNNER_TEMP/noerith-private-stdin-tdd"
+          LOG="$RUNNER_TEMP/noerith-private-stdin-tdd.log"
+          mkdir -p -m 700 "$WORK"
+          test "$(git -C "$PRIVATE" rev-parse HEAD)" = "$TARGET_SHA"
+          rustup toolchain install 1.98.1 --profile minimal --component rustfmt --component clippy --no-self-update >"$RUNNER_TEMP/noerith-stdin-toolchain.log" 2>&1
+          python3 - "$PRIVATE" "$WORK" <<'PY'
+          import pathlib,shutil,sys,tomllib
+          private=pathlib.Path(sys.argv[1]); work=pathlib.Path(sys.argv[2])
+          original=tomllib.loads((private/"Cargo.toml").read_text())
+          package=original["workspace"]["package"]
+          shutil.copytree(private/"crates/noerith-sandbox-oci/src",work/"src")
+          shutil.copytree(private/"crates/noerith-sandbox-oci/tests",work/"tests")
+          (work/"Cargo.toml").write_text(
+              '[package]\nname="noerith-sandbox-oci"\n'
+              'version="'+package["version"]+'"\n'
+              'edition="'+package["edition"]+'"\n'
+              'rust-version="'+package["rust-version"]+'"\n'
+              'publish=false\n[dependencies]\n'
+          )
+          PY
+          if cargo test --manifest-path "$WORK/Cargo.toml" --lib --no-run >"$LOG" 2>&1; then
+            echo "SOURCE_PRIVATE_STDIN_COMPILE=PASS"
+          else
+            echo "SOURCE_PRIVATE_STDIN_COMPILE=FAIL"
+            python3 - "$LOG" <<'PY'
+          import pathlib,re,sys
+          raw=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          codes=sorted(set(re.findall(r"E[0-9]{4}",raw)))
+          for code in codes[:5]:
+              print("SOURCE_PRIVATE_STDIN_RUST_ERROR_CODE="+code)
+          print("SOURCE_PRIVATE_STDIN_EXPECTED_MISSING_API="+str("E0599" in codes).lower())
+          PY
+            exit 1
+          fi
+          # RED source intentionally has an unimplemented Rust interface;
+          # only after its actual native compiler GREEN run targeted tests.
+          if ! cargo test --manifest-path "$WORK/Cargo.toml" --lib \
+             original_task_stdin_is_bounded_exact_and_never_in_docker_command_arguments \
+             -- --exact --test-threads=1 >"$LOG" 2>&1; then
+            echo "SOURCE_PRIVATE_STDIN_RUNTIME=FAIL"
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_STDIN_RUNTIME=PASS"
+          cd "$PRIVATE"
+          test -z "$(git status --porcelain)"
+          echo "SOURCE_PRIVATE_STDIN_SOURCE_CUSTODY=PASS"
+      - name: Remove ephemeral private source and diagnostics
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/noerith-private-source" "$RUNNER_TEMP/noerith-private-stdin-tdd" "$RUNNER_TEMP/noerith-private-stdin-tdd.log" "$RUNNER_TEMP/noerith-stdin-toolchain.log"
