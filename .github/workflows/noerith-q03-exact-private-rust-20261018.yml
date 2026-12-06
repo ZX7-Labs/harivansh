@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: d4fb98f7739f8aa01e15814a30875b062020437f
+      TARGET_SHA: d00f30edf0d5a4664103446919232ab692a40ef7
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -172,6 +172,22 @@ jobs:
             exit 1
           fi
           echo "SOURCE_PRIVATE_S07_ORIGINAL_CLAIM=PASS"
+          # Preserve BOTH original cancellation/clock legacy tests while
+          # replacing unprotected local-only worker WAIT with held original
+          # YIELD. One explicit SQLCipher worker grant, no swallowed errors.
+          if ! cargo test --locked -p noerith-storage --test durable_work_queue_page queued_effect_free_work_can_be_cancelled_but_running_claim_cannot >"$LOGDIR/s07-yield-cancel.log" 2>&1 ||              ! cargo test --locked -p noerith-storage --test durable_work_queue_page local_sqlcipher_cancel_denies_retrograde_event_time_for_ready_and_waiting_work >"$LOGDIR/s07-yield-clock.log" 2>&1; then
+            echo "SOURCE_PRIVATE_S07_YIELD_FOCUSED=FAIL"
+            python3 - "$LOGDIR/s07-yield-cancel.log" "$LOGDIR/s07-yield-clock.log" <<'PY'
+          import pathlib,re,sys
+          data="\n".join(pathlib.Path(path).read_text(errors="replace") for path in sys.argv[1:] if pathlib.Path(path).exists())
+          codes=sorted(set(re.findall(r"error\[(E[0-9]{4})\]",data)))
+          print("S07_YIELD_FAILURE_CLASS="+("COMPILER" if codes else "TEST" if "test result: FAILED" in data else "OTHER"))
+          for code in codes[:5]:
+              print("S07_YIELD_RUST_ERROR_CODE="+code)
+          PY
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_S07_YIELD_FOCUSED=PASS"
           # Link-dependent original Linux owner TTY CREATE. BEFORE the
           # pinned CMake archive exists, only CHECK the actual test-target
           # Rust compilation (do not misclassify an expected FFI link failure).
