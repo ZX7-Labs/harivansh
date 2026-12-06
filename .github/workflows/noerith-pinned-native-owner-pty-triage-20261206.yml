@@ -1,0 +1,107 @@
+name: NOERITH exact source-private pinned native PTY CREATE diagnosis
+on:
+  push:
+    branches: [build/noerith-q03-isolated-verification-20261018]
+    paths: [.github/workflows/noerith-pinned-native-owner-pty-triage-20261206.yml]
+permissions:
+  contents: read
+jobs:
+  original-linked-pty:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      TARGET_SHA: cc3ffe25d84faf51a172017ee24326a98b00308b
+      CARGO_TERM_COLOR: never
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify bridge and fetch original source
+        env:
+          PRIVATE_READ_TOKEN: ${{ secrets.PRIVATE_READ_TOKEN }}
+        run: |
+          set -euo pipefail
+          bash tests/test-noerith-relay-contract.sh
+          bash scripts/checkout-noerith-private.sh
+      - name: Exact original pinned upstream and Rust native PTY probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/noerith-private-source"
+          DIAG="$RUNNER_TEMP/noerith-original-pty-private"
+          mkdir -p -m 700 "$DIAG"
+          test "$(git -C "$ROOT" rev-parse HEAD)" = "$TARGET_SHA"
+          if ! rustup toolchain install 1.98.1 --profile minimal --component rustfmt --component clippy --no-self-update \
+              >"$DIAG/toolchain.log" 2>&1; then
+            echo "SOURCE_PRIVATE_PTY_TOOLCHAIN=BLOCKED"
+            exit 1
+          fi
+          export RUSTUP_TOOLCHAIN=1.98.1
+          cd "$ROOT"
+          if ! timeout 1200 sh native/noerith_llama_fd/tests/check_pinned_header.sh \
+              >"$DIAG/linked-pty.log" 2>&1; then
+            echo "SOURCE_PRIVATE_PTY_PINNED=FAIL"
+            python3 - "$DIAG/linked-pty.log" <<'PY'
+          import hashlib,pathlib,re,sys
+          raw=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          expected="owner_terminal::tests::genuine_owner_keyboard_create_persists_original_body_and_journals_tty_ack"
+          found=re.findall(r"(?m)^test\s+([A-Za-z0-9_:]+)\s+\.\.\.\s+FAILED",raw)
+          print("SOURCE_PRIVATE_PTY_CREATE_FAILED="+str(expected in found).lower())
+          print("SOURCE_PRIVATE_PTY_STATIC_CXX_PASS="+str("NOERITH_PINNED_STATIC_LINK=PASS" in raw).lower())
+          print("SOURCE_PRIVATE_PTY_RUST_RECIPE_PASS="+str("NOERITH_RUST_NATIVE_LINK_RECIPE_SELF_TEST=PASS" in raw).lower())
+          markers=(
+              "original owner TTY CREATE native integration did not pass exactly once",
+              "original owner TTY RESULT native integration did not pass exactly once",
+              "NOERITH_PINNED_RUST_NATIVE_FEATURE_LINK=PASS",
+          )
+          print("SOURCE_PRIVATE_PTY_FAILED_STAGE="+next(
+              (str(i) for i,m in enumerate(markers,1) if m in raw),"OTHER"))
+          locations=[]
+          for name,line in re.findall(r"(?m)(owner_terminal|owner_session)\.rs:([0-9]{1,5}):[0-9]{1,5}",raw):
+              location=name+":"+line
+              if location not in locations: locations.append(location)
+          print("SOURCE_PRIVATE_PTY_PANIC_LOCATION_COUNT="+str(len(locations)))
+          for loc in locations[:8]:
+              print("SOURCE_PRIVATE_PTY_PANIC_LOCATION="+loc)
+          errors=sorted(set(re.findall(r"E[0-9]{4}",raw)))
+          for code in errors[:5]:
+              print("SOURCE_PRIVATE_PTY_RUST_CODE="+code)
+          # An exact panic line digest is useful for source correlation,
+          # but its text and private terminal receipts remain encrypted.
+          panic=[l for l in raw.splitlines() if "panicked at " in l or l.startswith("assertion ")]
+          print("SOURCE_PRIVATE_PTY_PANIC_MARKER_COUNT="+str(len(panic)))
+          for line in panic[:4]:
+              print("SOURCE_PRIVATE_PTY_PANIC_SHA256_16="+hashlib.sha256(line.encode()).hexdigest()[:16])
+          PY
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_PTY_PINNED=PASS"
+          test -z "$(git status --porcelain)"
+          echo "SOURCE_PRIVATE_PTY_SOURCE_CUSTODY=PASS"
+      - name: Encrypt original private PTY native diagnostics
+        if: always()
+        run: |
+          set -euo pipefail
+          LOG="$RUNNER_TEMP/noerith-original-pty-private"
+          mkdir -p -m 700 "$LOG"
+          tar -C "$LOG" -cf "$RUNNER_TEMP/noerith-original-pty.tar" .
+          openssl cms -encrypt -aes-256-gcm -binary \
+            -in "$RUNNER_TEMP/noerith-original-pty.tar" \
+            -out "$RUNNER_TEMP/noerith-original-pty.cms" \
+            -outform DER \
+            "$GITHUB_WORKSPACE/certs/noerith-consolidation-20261025.pem" \
+            >"$RUNNER_TEMP/noerith-original-pty-encrypt.log" 2>&1
+          test -s "$RUNNER_TEMP/noerith-original-pty.cms"
+          echo "SOURCE_PRIVATE_PTY_DIAGNOSTICS_CIPHERTEXT=READY"
+      - name: Upload ciphertext only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: noerith-original-linked-pty-encrypted-diagnostics
+          path: ${{ runner.temp }}/noerith-original-pty.cms
+          if-no-files-found: error
+          retention-days: 1
+      - name: Delete ephemeral private source and plaintext diagnostic buffers
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/noerith-private-source" "$RUNNER_TEMP/noerith-original-pty-private" "$RUNNER_TEMP/noerith-original-pty.tar"
