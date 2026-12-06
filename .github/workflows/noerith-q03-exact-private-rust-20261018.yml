@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: a938a52b01d30cf593e62d8dfc1cfc77f60cab5b
+      TARGET_SHA: 69d2ac3fa38c09c10df88a1c1ad0e3dd6bf63bb8
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -243,6 +243,24 @@ jobs:
             exit 1
           fi
           echo "SOURCE_PRIVATE_SEALED_OUTPUT_JOURNAL=PASS"
+          # Real original six-sealed Linux FDs + SQLCipher held owner CREATE
+          # → separately held VIEW. This independently integrates the new
+          # storage capability with the actual sealed source-key provider
+          # BEFORE expensive pinned native model compilation and all 40 gates.
+          if ! cargo test --locked -p noerith-model-linux --features owner-sealed-keys --test sealed_owner_q03_lifecycle actual_six_sealed_fds_create_then_independently_view_encrypted_owner_work >"$LOGDIR/s07-sealed-original-create.log" 2>&1; then
+            echo "SOURCE_PRIVATE_S07_SEALED_CREATE=FAIL"
+            python3 - "$LOGDIR/s07-sealed-original-create.log" <<'PY'
+          import pathlib,re,sys
+          source=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          codes=sorted(set(re.findall(r"error\[(E[0-9]{4})\]",source)))
+          failure="COMPILER" if codes else ("TEST" if "test result: FAILED" in source else "RUST_PARSE_OR_CARGO" if "error:" in source else "OTHER")
+          print("S07_SEALED_CREATE_FAILURE_CLASS="+failure)
+          for value in codes[:5]:
+              print("S07_SEALED_CREATE_RUST_ERROR_CODE="+value)
+          PY
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_S07_SEALED_CREATE=PASS"
           # Q06's separate Cargo workspace is not covered by cargo fmt --all.
           # This is an ADDITIONAL quality gate; source-free recipes include
           # ONLY its two explicitly allowlisted CLI files. Do not publish
