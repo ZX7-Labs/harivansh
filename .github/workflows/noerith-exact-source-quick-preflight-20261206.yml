@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
-      TARGET_SHA: ce160b3452800436a6be76acb08c1de9e3491a99
+      TARGET_SHA: dc72524851aaef6b22686f8663921257bbf696b0
       PYTHONDONTWRITEBYTECODE: "1"
       CARGO_TERM_COLOR: never
     steps:
@@ -106,6 +106,29 @@ jobs:
             exit 1
           fi
           echo "SOURCE_PRIVATE_S03_S04_RESULT_COMPILE=PASS"
+          # Actual source-exact SQLCipher integration and independently held
+          # S03/S04 observation test; success cannot mean compile-only.
+          # Keep raw test stdout/receipt data in private ephemeral diagnostics.
+          if ! timeout 600 cargo test --locked -p noerith-storage \
+              --test durable_work_queue_page -- --test-threads=1 \
+              >"$LOGDIR/s07-original-result-sqlcipher-tests.log" 2>&1; then
+            echo "SOURCE_PRIVATE_S07_RESULT_SQLCIPHER=FAIL"
+            python3 - "$LOGDIR/s07-original-result-sqlcipher-tests.log" <<'PY'
+          import pathlib,re,sys
+          data=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          print("SOURCE_PRIVATE_S07_RESULT_FAILURES="+str(len(re.findall(r"(?m)^test .+ \.\.\. FAILED",data))))
+          print("SOURCE_PRIVATE_S07_RESULT_COMPILER_ERROR="+str(bool(re.search(r"(?m)^error(?:\\[[^\\]]+\\])?:",data))).lower())
+          PY
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_S07_RESULT_SQLCIPHER=PASS"
+          if ! timeout 600 cargo test --locked -p noerith-effects \
+              --test s03_s04_observed_work_bridge -- --test-threads=1 \
+              >"$LOGDIR/s03-s04-observation-tests.log" 2>&1; then
+            echo "SOURCE_PRIVATE_S03_S04_RESULT_TEST=FAIL"
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_S03_S04_RESULT_TEST=PASS"
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
           test -z "$(git status --porcelain)"
           echo "SOURCE_PRIVATE_EXACT_SOURCE=PASS"
