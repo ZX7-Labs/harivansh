@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: 904354e33d3bedb49318fbf0d32e8231935f8308
+      TARGET_SHA: 0bfb22876259f37d55004611f399a2219c64d7ea
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -112,7 +112,7 @@ jobs:
           # owner task or publish original bytes. This source-private focused
           # gate precedes the expensive pinned Qwen/LLVM native link. The
           # original 40 exact gates still run unchanged on passing code.
-          if ! cargo test --locked -p noerith-storage --test durable_work_page_current_authority original_owner_claim_fences_exact_body_and_rejects_unauthorized_worker >"$LOGDIR/s07-current-work-claim.log" 2>&1; then
+          if ! cargo test --locked -p noerith-storage --test durable_work_page_current_authority original_owner_ >"$LOGDIR/s07-current-work-claim.log" 2>&1; then
             echo "SOURCE_PRIVATE_S07_ORIGINAL_CLAIM=FAIL"
             python3 - "$LOGDIR/s07-current-work-claim.log" <<'PY'
           import pathlib,re,sys
