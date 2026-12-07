@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
-      TARGET_SHA: 564491a365479afc6fbaeeafee25ab195a243993
+      TARGET_SHA: 329507480dccdd3c4ea6f6592e6cee926a6b2707
       PYTHONDONTWRITEBYTECODE: "1"
       CARGO_TERM_COLOR: never
     steps:
@@ -128,6 +128,28 @@ jobs:
             exit 1
           fi
           echo "SOURCE_PRIVATE_WORKSPACE_RUSTFMT=PASS"
+          # Exact latest private Cargo.crypto dependency gate and the real
+          # lock/manifest plus adversarial Python regressions. No private
+          # traceback or source/test names are printed to public logs.
+          if ! timeout 90 python3 -B -m unittest \
+              tools.tests.test_verify_q03_issuer_dependency_security \
+              >"$LOGDIR/q03-crypto-regressions.log" 2>&1; then
+            echo "SOURCE_PRIVATE_Q03_CRYPTO_REGRESSIONS=FAIL"
+            exit 1
+          fi
+          if ! grep -Fq 'Ran 10 tests' "$LOGDIR/q03-crypto-regressions.log" ||
+              ! grep -Fq 'OK' "$LOGDIR/q03-crypto-regressions.log"; then
+            echo "SOURCE_PRIVATE_Q03_CRYPTO_REGRESSIONS=ZERO_OR_WRONG_MATCH"
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_Q03_CRYPTO_REGRESSIONS=PASS"
+          if ! timeout 30 python3 -B tools/verify_q03_issuer_dependency_security.py \
+              >"$LOGDIR/q03-crypto-real-lock.log" 2>&1 ||
+              ! grep -Fxq 'Q03_CRYPTO_DEPENDENCY=PASS' "$LOGDIR/q03-crypto-real-lock.log"; then
+            echo "SOURCE_PRIVATE_Q03_CRYPTO_LOCK_ADMISSION=FAIL"
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_Q03_CRYPTO_LOCK_ADMISSION=PASS"
           # Real S04 scheduler controller must reject an adaptive policy's
           # fabricated or protected-conflicted resource reservation. Keep
           # source and assertion text inside the source-private runner.
