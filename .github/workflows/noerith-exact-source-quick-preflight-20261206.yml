@@ -134,12 +134,12 @@ jobs:
           if ! timeout 600 cargo test --locked -p noerith-broker \
               --features original-local-oci --lib \
               original_work_never_completes_using_pre_execution_or_expired_clock_evidence \
-              -- --exact >"$LOGDIR/s07-postreturn-time.log" 2>&1; then
+              -- --nocapture >"$LOGDIR/s07-postreturn-time.log" 2>&1; then
             echo "SOURCE_PRIVATE_S07_POSTRETURN_TIME=FAIL"
             python3 - "$LOGDIR/s07-postreturn-time.log" <<'PY'
           import pathlib,re,sys
           log=pathlib.Path(sys.argv[1]).read_text(errors="replace")
-          codes=sorted(set(re.findall(r"error\\[(E[0-9]{4})\\]",log)))
+          codes=sorted(set(re.findall(r"error\[(E[0-9]{4})\]",log)))
           print("SOURCE_PRIVATE_S07_POSTRETURN_RUST_ERROR_COUNT="+str(len(codes)))
           for code in codes[:5]: print("SOURCE_PRIVATE_S07_POSTRETURN_RUST_ERROR_CODE="+code)
           print("SOURCE_PRIVATE_S07_POSTRETURN_FAILURE_CLASS="+
