@@ -247,9 +247,34 @@ jobs:
           PY
             exit 1
           fi
-          if ! grep -Eq 'test result: ok\. 23 passed; 0 failed;' \
-              "$LOGDIR/q03-work-offline-inspection.log"; then
-            echo "SOURCE_PRIVATE_WORK_INSPECTION=ZERO_OR_WRONG_MATCH"
+          # All source-exact Q03 inspector tests must actually execute.
+          # Compare the exact compiled lib test discovery against the actual
+          # executed count, not an obsolete fixed count from an older SHA.
+          # Names remain private; only the aggregate count leaves the runner.
+          if ! timeout 600 cargo test --locked -p noerith-storage --lib \
+              work_snapshot_ -- --list \
+              >"$LOGDIR/q03-work-offline-inspection-list.log" 2>&1; then
+            echo "SOURCE_PRIVATE_WORK_INSPECTION_LIST=FAIL"
+            exit 1
+          fi
+          if ! python3 - "$LOGDIR/q03-work-offline-inspection.log" \
+              "$LOGDIR/q03-work-offline-inspection-list.log" <<'PY'
+          import pathlib,re,sys
+          executed=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          discovered=pathlib.Path(sys.argv[2]).read_text(errors="replace")
+          tests=sum(line.endswith(": test") for line in discovered.splitlines())
+          results=re.findall(
+              r"(?m)^test result: ok\\. ([0-9]+) passed; ([0-9]+) failed; ([0-9]+) ignored; ([0-9]+) measured;",
+              executed,
+          )
+          ok=(tests>=23 and len(results)==1 and int(results[0][0])==tests
+              and all(int(field)==0 for field in results[0][1:]))
+          if not ok:
+              print("SOURCE_PRIVATE_WORK_INSPECTION=ZERO_OR_WRONG_MATCH")
+              raise SystemExit(1)
+          print("SOURCE_PRIVATE_WORK_INSPECTION_TESTS_RUN="+str(tests))
+          PY
+          then
             exit 1
           fi
           echo "SOURCE_PRIVATE_WORK_INSPECTION=PASS"
