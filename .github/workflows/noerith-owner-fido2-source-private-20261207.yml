@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      TARGET_SHA: 1a2425b30685326f58f0ff30ff27d436f2de72b8
+      TARGET_SHA: 27c68b67542726ac45a59a9ffa6502131c92b932
       # RED is an expected *test assertion* failure, not a successful verifier.
       EXPECT_RED: "0"
       EXPECT_RUST_BRIDGE_RED: "0"
@@ -95,7 +95,8 @@ jobs:
              ! grep -Fq 'owner_fido2_assertion' "$BASE/test-inventory.log" || \
              ! grep -Fq 'owner_fido2_hardware_denial' "$BASE/test-inventory.log" || \
              ! grep -Fq 'owner_fido2_pending_enrollment' "$BASE/test-inventory.log" || \
-             ! grep -Fq 'Total Tests: 3' "$BASE/test-inventory.log"; then
+             ! grep -Fq 'owner_fido2_discovered_device' "$BASE/test-inventory.log" || \
+             ! grep -Fq 'Total Tests: 4' "$BASE/test-inventory.log"; then
             echo "OWNER_FIDO2_EXACT_TEST_INVENTORY=FAIL"
             exit 1
           fi
@@ -187,7 +188,7 @@ jobs:
             fi
           else
             if test "$rust_status" -ne 0 || \
-               ! grep -Fq 'test result: ok. 6 passed; 0 failed' "$BASE/rust-bridge.log"; then
+               ! grep -Fq 'test result: ok. 8 passed; 0 failed' "$BASE/rust-bridge.log"; then
               echo "OWNER_FIDO2_RUST_NATIVE_BEHAVIOR_GREEN=FAIL"
               python3 - "$BASE/rust-bridge.log" <<'PY'
           import pathlib,re,sys
