@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: 27eddf15aefe7d9590ac2c4aa78e0a528ca09fc4
+      TARGET_SHA: 78dcaf2384261822aecaa0797f7ee21a308340f9
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -288,7 +288,7 @@ jobs:
                   continue
               codeobj=message.get("code")
               lint=codeobj.get("code") if isinstance(codeobj,dict) else None
-              if isinstance(lint,str) and re.fullmatch(r"(?:E[0-9]{4}|clippy::[a-z_0-9]+)",lint):
+              if isinstance(lint,str) and re.fullmatch(r"(?:E[0-9]{4}|clippy::[a-z_0-9]+|unused_imports|unused_variables|unused_mut|unused_must_use|dead_code)",lint):
                   print("S04_FEATURE_EXACT_LINT="+lint)
               for span in message.get("spans",[])[:6]:
                   if not span.get("is_primary"):
@@ -296,7 +296,7 @@ jobs:
                   file=span.get("file_name","")
                   line=span.get("line_start")
                   basename=file.rsplit("/",1)[-1]
-                  if basename in {"owner_terminal.rs","owner_session.rs","lib.rs","loaded_single_file.rs","source_output_fence.rs","unix_text_output.rs","work.rs","durable_work_queue.rs"} and isinstance(line,int) and 1<=line<=100000:
+                  if basename in {"owner_terminal.rs","owner_session.rs","lib.rs","loaded_single_file.rs","source_output_fence.rs","unix_text_output.rs","owner_local_oci.rs","owner_note_catalog.rs","owner_note_view.rs","owner_note_delete.rs","owner_note_search.rs","signed_issuer.rs","signed_file_admission.rs","linux_peer.rs","verity_model_file.rs","work.rs","durable_work_queue.rs"} and isinstance(line,int) and 1<=line<=100000:
                       print("S04_FEATURE_EXACT_LOCATION="+basename+":"+str(line))
           # Confidential Rust/Clippy output must remain encrypted; emit
           # bounded structural diagnostics only when normal lint extraction
