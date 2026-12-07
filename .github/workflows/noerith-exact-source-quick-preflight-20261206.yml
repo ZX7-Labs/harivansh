@@ -18,7 +18,9 @@ jobs:
         with:
           persist-credentials: false
       - name: Verify public relay contract only
-        run: bash tests/test-noerith-relay-contract.sh
+        run: |
+          bash tests/test-noerith-relay-contract.sh
+          python3 scripts/noerith-feature-clippy-classify.py --self-test
       - name: Read-only ephemeral source-private checkout
         env:
           PRIVATE_READ_TOKEN: ${{ secrets.PRIVATE_READ_TOKEN }}
@@ -135,6 +137,21 @@ jobs:
             exit 1
           fi
           echo "SOURCE_PRIVATE_NOTES_TTY_COMPILE=PASS"
+          # The exact S04 owner-local-oci STRICT feature Clippy is the
+          # proven earliest expensive-full gate (47751541300: question_mark
+          # at owner_terminal.rs:413). Keep it in cheap preflight so source-
+          # private compile PASS cannot mask warnings denied in full native.
+          # Only fixed categories, allowlisted basenames and numeric lines
+          # leave the ephemeral runner. Full C++/PTY/40/OCI remain required.
+          if ! timeout 600 cargo clippy --locked -p noerith-model-linux \
+              --lib --features owner-local-oci --message-format=json \
+              -- -D warnings >"$LOGDIR/owner-tty-strict-clippy.log" 2>&1; then
+            echo "SOURCE_PRIVATE_OWNER_TTY_CLIPPY=FAIL"
+            python3 "$GITHUB_WORKSPACE/scripts/noerith-feature-clippy-classify.py" \
+              "$LOGDIR/owner-tty-strict-clippy.log"
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_OWNER_TTY_CLIPPY=PASS"
           # Confirm a genuine already-persisted, independently observed S03
           # note appears in current owner-scoped catalog; denial/fake-Ok and
           # deletion must not leak/revive the private note.
