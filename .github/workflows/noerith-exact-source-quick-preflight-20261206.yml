@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
-      TARGET_SHA: 564345e20e3b70114d80d26d373dc0e7a35b75ee
+      TARGET_SHA: 315157f2aaf17b436052d876fe9e4e42eb536edc
       PYTHONDONTWRITEBYTECODE: "1"
       CARGO_TERM_COLOR: never
     steps:
@@ -128,6 +128,31 @@ jobs:
             exit 1
           fi
           echo "SOURCE_PRIVATE_WORKSPACE_RUSTFMT=PASS"
+          # Real S04 scheduler controller must reject an adaptive policy's
+          # fabricated or protected-conflicted resource reservation. Keep
+          # source and assertion text inside the source-private runner.
+          if ! timeout 600 cargo test --locked -p noerith-cognition \
+              --test executive s04_scheduler_resource_reservations_require_real_available_unconflicted_resources \
+              -- --exact >"$LOGDIR/s04-scheduler-resource.log" 2>&1 ||
+              ! grep -Fq 'running 1 test' "$LOGDIR/s04-scheduler-resource.log" ||
+              ! grep -Fq '1 passed; 0 failed' "$LOGDIR/s04-scheduler-resource.log"; then
+            echo "SOURCE_PRIVATE_S04_RESOURCE_RESERVATION=FAIL"
+            python3 - "$LOGDIR/s04-scheduler-resource.log" <<'PY'
+          import pathlib,re,sys
+          data=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          codes=sorted(set(re.findall(r"error\[(E[0-9]{4})\]",data)))
+          category=("COMPILER" if codes else
+                    "TEST" if "test result: FAILED" in data else
+                    "ZERO_MATCH" if "running 0 tests" in data else "OTHER")
+          print("S04_RESOURCE_RESERVATION_FAILURE_CLASS="+category)
+          print("S04_RESOURCE_RESERVATION_FAILED_TEST_COUNT="+
+                str(len(re.findall(r"(?m)^test .+ \.\.\. FAILED$",data))))
+          for code in codes[:4]:
+              print("S04_RESOURCE_RESERVATION_RUST_ERROR_CODE="+code)
+          PY
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_S04_RESOURCE_RESERVATION=PASS"
           # Syntax-check the actual private pinned-native feature test
           # driver BEFORE a costly real GGUF/C++ build. Keep raw parser
           # diagnostics private, and do not write any Python cache files.
