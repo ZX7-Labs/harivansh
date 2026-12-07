@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
-      TARGET_SHA: 73ee39c5f36edecd4dce694d60cd194a8123c467
+      TARGET_SHA: e0a83baf347dabc9f49c70ca545e56eb48e13bde
       PYTHONDONTWRITEBYTECODE: "1"
       CARGO_TERM_COLOR: never
     steps:
@@ -60,6 +60,8 @@ jobs:
             crates/noerith-effects/tests/s03_integrity.rs
             crates/noerith-effects/tests/s03_s04_observed_work_bridge.rs
             crates/noerith-cognition/src/graph.rs
+            crates/noerith-broker/src/ledger_graph.rs
+            crates/noerith-broker/tests/s03_s04_ledger_bound_graph.rs
             crates/noerith-broker/src/original_local_oci.rs
             crates/noerith-broker/tests/original_local_oci_integration.rs
             crates/noerith-model-linux/src/owner_session.rs
