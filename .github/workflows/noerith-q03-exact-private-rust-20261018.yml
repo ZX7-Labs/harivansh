@@ -298,6 +298,48 @@ jobs:
                   basename=file.rsplit("/",1)[-1]
                   if basename in {"owner_terminal.rs","owner_session.rs","lib.rs","loaded_single_file.rs","source_output_fence.rs","unix_text_output.rs","work.rs","durable_work_queue.rs"} and isinstance(line,int) and 1<=line<=100000:
                       print("S04_FEATURE_EXACT_LOCATION="+basename+":"+str(line))
+          # Confidential Rust/Clippy output must remain encrypted; emit
+          # bounded structural diagnostics only when normal lint extraction
+          # yields no public code or source position. Never echo stderr.
+          from collections import Counter
+          events=Counter()
+          for line in raw.splitlines():
+              try:
+                  event=json.loads(line)
+              except (ValueError,TypeError):
+                  continue
+              if not isinstance(event,dict):
+                  continue
+              reason=event.get("reason")
+              if reason=="compiler-message" and isinstance(event.get("message"),dict):
+                  level=event["message"].get("level")
+                  if level in {"error","warning","failure-note","note","help"}:
+                      events["diagnostic_"+level]+=1
+              elif reason in {"compiler-artifact","build-finished","build-script-executed"}:
+                  events[reason]+=1
+          for category,count in sorted(events.items()):
+              print("S04_FEATURE_JSON_EVENT="+category+":"+str(count))
+          for phrase,label in (
+              ("failed to run custom build command","BUILD_SCRIPT"),
+              ("could not compile","CARGO_COMPILE"),
+              ("failed to parse manifest","MANIFEST"),
+              ("failed to select a version","DEPENDENCY_RESOLUTION"),
+              ("failed to download","DOWNLOAD"),
+              ("no such command","COMMAND_UNAVAILABLE"),
+              ("unexpected argument","CLI_ARGUMENT"),
+              ("unrecognized option","CLI_OPTION"),
+              ("warnings being treated as errors","WARNINGS_AS_ERRORS"),
+              ("unused import","UNUSED_IMPORT"),
+              ("unused variable","UNUSED_VARIABLE"),
+              ("unused mut","UNUSED_MUT"),
+              ("the trait bound","TRAIT_BOUND"),
+              ("mismatched types","TYPE_MISMATCH"),
+              ("failed to read","FILE_READ"),
+              ("No space left on device","DISK_FULL"),
+          ):
+              if phrase in raw:
+                  print("S04_FEATURE_COARSE_CLASS="+label)
+          print("S04_FEATURE_RAW_LINE_COUNT="+str(len(raw.splitlines())))
           PY
             exit 1
           fi
