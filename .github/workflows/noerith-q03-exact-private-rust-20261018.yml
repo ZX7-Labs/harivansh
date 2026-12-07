@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: a6ab16c66ddbfddb7c2ae58f1f2a1819e2d42199
+      TARGET_SHA: 564345e20e3b70114d80d26d373dc0e7a35b75ee
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -985,7 +985,7 @@ jobs:
             echo "SOURCE_PRIVATE_ORIGINAL_CONTROL_ROUTE=FAIL"
             status=1
           fi
-          # Independent exact SOURCE-PRIVATE acceptance of all sixteen
+          # Independent exact SOURCE-PRIVATE acceptance of all twenty-five
           # original linked-native test outcomes: signed-owner/issuer, real
           # SQLCipher WORK copy inventory, real encrypted online publication,
           # and nine distinct adversarial PTY/authority/file/budget denials.
@@ -1006,7 +1006,16 @@ jobs:
             NOERITH_ORIGINAL_WORK_BACKUP_REVOKED_NATIVE \
             NOERITH_ORIGINAL_WORK_BACKUP_SYMLINK_NATIVE \
             NOERITH_ORIGINAL_WORK_BACKUP_BOUNDS_NATIVE \
-            NOERITH_ORIGINAL_WORK_BACKUP_COPIES_TWO_TURN_NATIVE; do
+            NOERITH_ORIGINAL_WORK_BACKUP_COPIES_TWO_TURN_NATIVE \
+            NOERITH_ORIGINAL_WORK_BACKUP_COPIES_VERIFY_THREE_TURN_NATIVE \
+            NOERITH_ORIGINAL_NOTE_SAVE_BROKER_TTY_NATIVE \
+            NOERITH_ORIGINAL_NOTE_SAVE_REVOKED_TTY_NATIVE \
+            NOERITH_ORIGINAL_NOTE_SAVE_CONFIRM_VIEW_THREE_TURN_NATIVE \
+            NOERITH_ORIGINAL_NOTE_SAVE_POST_SEND_CANCEL_NATIVE \
+            NOERITH_ORIGINAL_WORK_VERIFY_TTY_NATIVE \
+            NOERITH_ORIGINAL_WORK_VERIFY_TAMPER_NATIVE \
+            NOERITH_ORIGINAL_WORK_VERIFY_GRANTS_NATIVE \
+            NOERITH_ORIGINAL_WORK_VERIFY_TAMPER_BYTES_NATIVE; do
             if grep -Fqx "${marker}=PASS" "$LOGDIR/s04-pinned-header.log"; then
               echo "SOURCE_PRIVATE_${marker}=PASS"
             else
