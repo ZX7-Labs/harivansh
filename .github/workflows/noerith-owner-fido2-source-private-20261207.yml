@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      TARGET_SHA: 27c68b67542726ac45a59a9ffa6502131c92b932
+      TARGET_SHA: 955384fcd0ce195026617adf7d6afb648eb0bce4
       # RED is an expected *test assertion* failure, not a successful verifier.
       EXPECT_RED: "0"
       EXPECT_RUST_BRIDGE_RED: "0"
@@ -27,6 +27,41 @@ jobs:
           PRIVATE_READ_TOKEN: ${{ secrets.PRIVATE_READ_TOKEN }}
         shell: bash
         run: bash scripts/checkout-noerith-private.sh
+      - name: Exact private pinned-Rustfmt preflight before any native bootstrap
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/noerith-private-source"
+          LOGDIR="$RUNNER_TEMP/noerith-fido2-preflight"
+          mkdir -p -m 700 "$LOGDIR"
+          test "$(git -C "$ROOT" rev-parse HEAD)" = "$TARGET_SHA"
+          test -z "$(git -C "$ROOT" status --porcelain)"
+          if ! rustup toolchain install 1.98.1 --profile minimal --component rustfmt \
+               --no-self-update >"$LOGDIR/toolchain.log" 2>&1; then
+            echo "OWNER_FIDO2_PINNED_FORMAT_TOOLCHAIN=BLOCKED"
+            exit 1
+          fi
+          export RUSTUP_TOOLCHAIN=1.98.1
+          if ! (cd "$ROOT" && cargo fmt --all -- --check) \
+               >"$LOGDIR/format-check.log" 2>&1; then
+            echo "OWNER_FIDO2_PINNED_FORMAT_PREFLIGHT=FAIL"
+            (
+              cd "$ROOT"
+              cargo fmt --all >"$LOGDIR/format-generate.log" 2>&1
+              while IFS= read -r -d '' file; do
+                case "$file" in
+                  *.rs)
+                    python3 "$GITHUB_WORKSPACE/scripts/noerith-format-recipe.py" \
+                      --source-root "$ROOT" --file "$file" \
+                      --expected-revision "$TARGET_SHA"
+                    ;;
+                esac
+              done < <(git diff --name-only --diff-filter=M -z)
+              git restore --source=HEAD --worktree -- .
+            )
+            exit 1
+          fi
+          echo "OWNER_FIDO2_PINNED_FORMAT_PREFLIGHT=PASS"
       - name: Build SHA-256-pinned upstream libfido2 1.17.0 and test exact private C
         shell: bash
         run: |
