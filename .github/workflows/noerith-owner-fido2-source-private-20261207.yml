@@ -87,6 +87,17 @@ jobs:
             exit 1
           fi
           echo "OWNER_FIDO2_SOURCE_NATIVE_COMPILE=PASS"
+          # Verify both real target programs exist; a green run with only
+          # the cryptographic fixture would miss the live-device denial path.
+          if ! ctest --test-dir "$BASE/owner-build" --show-only \
+               >"$BASE/test-inventory.log" 2>&1 || \
+             ! grep -Fq 'owner_fido2_assertion' "$BASE/test-inventory.log" || \
+             ! grep -Fq 'owner_fido2_hardware_denial' "$BASE/test-inventory.log" || \
+             ! grep -Fq 'Total Tests: 2' "$BASE/test-inventory.log"; then
+            echo "OWNER_FIDO2_EXACT_TEST_INVENTORY=FAIL"
+            exit 1
+          fi
+          echo "OWNER_FIDO2_EXACT_TEST_INVENTORY=PASS"
           set +e
           ctest --test-dir "$BASE/owner-build" --output-on-failure \
             >"$BASE/owner-test.log" 2>&1
