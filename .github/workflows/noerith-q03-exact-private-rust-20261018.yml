@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: 390d8ec3c614458685f3868b40620a87a33ceb35
+      TARGET_SHA: a6ab16c66ddbfddb7c2ae58f1f2a1819e2d42199
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -985,7 +985,7 @@ jobs:
             echo "SOURCE_PRIVATE_ORIGINAL_CONTROL_ROUTE=FAIL"
             status=1
           fi
-          # Independent exact SOURCE-PRIVATE acceptance of all fifteen
+          # Independent exact SOURCE-PRIVATE acceptance of all sixteen
           # original linked-native test outcomes: signed-owner/issuer, real
           # SQLCipher WORK copy inventory, real encrypted online publication,
           # and nine distinct adversarial PTY/authority/file/budget denials.
@@ -1005,7 +1005,8 @@ jobs:
             NOERITH_ORIGINAL_WORK_BACKUP_DENIED_NATIVE \
             NOERITH_ORIGINAL_WORK_BACKUP_REVOKED_NATIVE \
             NOERITH_ORIGINAL_WORK_BACKUP_SYMLINK_NATIVE \
-            NOERITH_ORIGINAL_WORK_BACKUP_BOUNDS_NATIVE; do
+            NOERITH_ORIGINAL_WORK_BACKUP_BOUNDS_NATIVE \
+            NOERITH_ORIGINAL_WORK_BACKUP_COPIES_TWO_TURN_NATIVE; do
             if grep -Fqx "${marker}=PASS" "$LOGDIR/s04-pinned-header.log"; then
               echo "SOURCE_PRIVATE_${marker}=PASS"
             else
