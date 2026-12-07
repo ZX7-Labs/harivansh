@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
-      TARGET_SHA: c6a05a586c75b54e8400658dc9887f26c6fdfdf8
+      TARGET_SHA: e54688be7b63433da1eb306f4939377f19141f30
       PYTHONDONTWRITEBYTECODE: "1"
       CARGO_TERM_COLOR: never
     steps:
@@ -128,6 +128,19 @@ jobs:
             exit 1
           fi
           echo "SOURCE_PRIVATE_WORKSPACE_RUSTFMT=PASS"
+          # A hardware issuer is still absent, but the shared one-use action
+          # challenge must be stable and non-ambiguous before any platform binds it.
+          if ! timeout 420 cargo test --locked -p noerith-contracts \
+              --test original_owner_action_challenge \
+              >"$LOGDIR/original-owner-action-challenge.log" 2>&1; then
+            echo "SOURCE_PRIVATE_OWNER_ACTION_CHALLENGE=FAIL"
+            exit 1
+          fi
+          if ! grep -Fq '6 passed; 0 failed' "$LOGDIR/original-owner-action-challenge.log"; then
+            echo "SOURCE_PRIVATE_OWNER_ACTION_CHALLENGE=ZERO_OR_WRONG_MATCH"
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_OWNER_ACTION_CHALLENGE=PASS"
           # Adversarial SQLCipher S04/S07 aggregate-claim RED: one graph-local
           # protected aggregate is NOT a durable host-issued physical lease.
           # Private test diagnostics stay inside the ephemeral checkout.
