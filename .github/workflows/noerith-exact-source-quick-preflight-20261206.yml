@@ -264,7 +264,7 @@ jobs:
           discovered=pathlib.Path(sys.argv[2]).read_text(errors="replace")
           tests=sum(line.endswith(": test") for line in discovered.splitlines())
           results=re.findall(
-              r"(?m)^test result: ok\\. ([0-9]+) passed; ([0-9]+) failed; ([0-9]+) ignored; ([0-9]+) measured;",
+              r"(?m)^test result: ok\. ([0-9]+) passed; ([0-9]+) failed; ([0-9]+) ignored; ([0-9]+) measured;",
               executed,
           )
           ok=(tests>=23 and len(results)==1 and int(results[0][0])==tests
