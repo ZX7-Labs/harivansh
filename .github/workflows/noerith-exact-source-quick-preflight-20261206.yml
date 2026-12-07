@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
-      TARGET_SHA: 0f23531bf60785af1d159364e349befd76901937
+      TARGET_SHA: 41d12e6afd0d28e4f8021feae70a4a521efd9076
       PYTHONDONTWRITEBYTECODE: "1"
       CARGO_TERM_COLOR: never
     steps:
@@ -152,6 +152,21 @@ jobs:
             exit 1
           fi
           echo "SOURCE_PRIVATE_S04_S07_UNLEASED_AGGREGATE=PASS"
+          # The source-private mutation verifier must KILL a real Rust
+          # assertion after temporarily disabling only the protected-aggregate
+          # guard. Compiler error, missing test, timeout or source drift FAIL.
+          # It restores tracked private source byte-for-byte in a finally block.
+          if ! timeout 900 python3 -B tools/verify_s04_s07_aggregate_mutant.py \
+              >"$LOGDIR/s04-s07-protected-mutant.log" 2>&1; then
+            echo "SOURCE_PRIVATE_S04_S07_AGGREGATE_MUTATION=FAIL"
+            exit 1
+          fi
+          if ! grep -Fxq 'S04_S07_AGGREGATE_MUTANT=KILLED_BY_ASSERTION' \
+              "$LOGDIR/s04-s07-protected-mutant.log"; then
+            echo "SOURCE_PRIVATE_S04_S07_AGGREGATE_MUTATION=NOT_ASSERTION_KILLED"
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_S04_S07_AGGREGATE_MUTATION=PASS"
           # Genuine original owner SQLCipher CLAIM_WORK and S04 immutable
           # ready/protected-conflict regressions. Keep all raw Rust diagnostics
           # private and output only bounded classes in the public control.
