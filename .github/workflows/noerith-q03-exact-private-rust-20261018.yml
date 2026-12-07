@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: 1a5e695a51a05d6b5cda29e94c9367dd75ca2319
+      TARGET_SHA: 390d8ec3c614458685f3868b40620a87a33ceb35
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -985,16 +985,27 @@ jobs:
             echo "SOURCE_PRIVATE_ORIGINAL_CONTROL_ROUTE=FAIL"
             status=1
           fi
-          # Independent public control-only acceptance of ALL FOUR new
-          # private linked-native adversarial tests. The exact immutable
-          # private runner executes each under the pinned llama/GGML build;
-          # this relay separately refuses missing/zero-match/spoofed PASS
-          # summaries and emits no original test names, paths or plaintext.
+          # Independent exact SOURCE-PRIVATE acceptance of all fifteen
+          # original linked-native test outcomes: signed-owner/issuer, real
+          # SQLCipher WORK copy inventory, real encrypted online publication,
+          # and nine distinct adversarial PTY/authority/file/budget denials.
+          # Only fixed source-free PASS markers may appear in this relay.
           for marker in \
             NOERITH_ORIGINAL_TTY_PANIC_GUARD_NATIVE \
             NOERITH_ORIGINAL_SIGNED_INGRESS_CHAT_NATIVE \
             NOERITH_ORIGINAL_SIGNED_INGRESS_CONTROL_NATIVE \
-            NOERITH_ORIGINAL_SIGNED_INGRESS_ISSUER_NATIVE; do
+            NOERITH_ORIGINAL_SIGNED_INGRESS_ISSUER_NATIVE \
+            NOERITH_ORIGINAL_WORK_COPIES_TTY_NATIVE \
+            NOERITH_ORIGINAL_WORK_BACKUP_TTY_NATIVE \
+            NOERITH_ORIGINAL_WORK_COPIES_DENIED_NATIVE \
+            NOERITH_ORIGINAL_WORK_COPIES_SYMLINK_NATIVE \
+            NOERITH_ORIGINAL_WORK_COPIES_PRE_READ_NATIVE \
+            NOERITH_ORIGINAL_WORK_COPIES_REVOKED_NATIVE \
+            NOERITH_ORIGINAL_WORK_COPIES_FRAMING_NATIVE \
+            NOERITH_ORIGINAL_WORK_BACKUP_DENIED_NATIVE \
+            NOERITH_ORIGINAL_WORK_BACKUP_REVOKED_NATIVE \
+            NOERITH_ORIGINAL_WORK_BACKUP_SYMLINK_NATIVE \
+            NOERITH_ORIGINAL_WORK_BACKUP_BOUNDS_NATIVE; do
             if grep -Fqx "${marker}=PASS" "$LOGDIR/s04-pinned-header.log"; then
               echo "SOURCE_PRIVATE_${marker}=PASS"
             else
