@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
-      TARGET_SHA: e984bfa69eb30efefc1eea21ae3f80591d90a3aa
+      TARGET_SHA: 56aeb96faff4cb338dd7c0fddabb678ce0d5c239
       PYTHONDONTWRITEBYTECODE: "1"
       CARGO_TERM_COLOR: never
     steps:
@@ -128,6 +128,30 @@ jobs:
             exit 1
           fi
           echo "SOURCE_PRIVATE_WORKSPACE_RUSTFMT=PASS"
+          # Adversarial SQLCipher S04/S07 aggregate-claim RED: one graph-local
+          # protected aggregate is NOT a durable host-issued physical lease.
+          # Private test diagnostics stay inside the ephemeral checkout.
+          if ! timeout 420 cargo test --locked -p noerith-broker \
+              --test s04_s07_original_scheduled_claim \
+              protected_aggregate_without_independent_lease_never_claims_original_work \
+              -- --nocapture >"$LOGDIR/s04-s07-protected-aggregate.log" 2>&1; then
+            echo "SOURCE_PRIVATE_S04_S07_UNLEASED_AGGREGATE=FAIL"
+            python3 - "$LOGDIR/s04-s07-protected-aggregate.log" <<'PY'
+          import pathlib,re,sys
+          log=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          codes=sorted(set(re.findall(r"error\[(E[0-9]{4})\]",log)))
+          print("SOURCE_PRIVATE_S04_S07_AGGREGATE_FAILURE_CLASS="+
+                ("COMPILER" if codes else "RUST_TEST" if "test result: FAILED" in log else "OTHER"))
+          for code in codes[:4]:
+              print("SOURCE_PRIVATE_S04_S07_AGGREGATE_ERROR_CODE="+code)
+          PY
+            exit 1
+          fi
+          if ! grep -Fq '1 passed; 0 failed' "$LOGDIR/s04-s07-protected-aggregate.log"; then
+            echo "SOURCE_PRIVATE_S04_S07_UNLEASED_AGGREGATE=ZERO_OR_WRONG_MATCH"
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_S04_S07_UNLEASED_AGGREGATE=PASS"
           # Genuine original owner SQLCipher CLAIM_WORK and S04 immutable
           # ready/protected-conflict regressions. Keep all raw Rust diagnostics
           # private and output only bounded classes in the public control.
