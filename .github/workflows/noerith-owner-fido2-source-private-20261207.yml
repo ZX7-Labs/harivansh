@@ -17,7 +17,7 @@ jobs:
       EXPECT_PENDING_ORIGINAL_REQUEST_RED: "0"
       CARGO_TERM_COLOR: never
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
       - name: Validate existing source-free relay custody
