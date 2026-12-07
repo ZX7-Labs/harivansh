@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: f49c1d0cf7ecc098702600c64ec59648ee0c44b9
+      TARGET_SHA: c6a05a586c75b54e8400658dc9887f26c6fdfdf8
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -61,7 +61,7 @@ jobs:
           PY
             exit 1
           fi
-          if ! grep -Eq 'test result: ok\. 4 passed; 0 failed;' \
+          if ! grep -Eq 'test result: ok\. 5 passed; 0 failed;' \
               "$LOGDIR/original-s04-s07-scheduled-claim.log"; then
             echo "SOURCE_PRIVATE_S04_S07_SCHEDULED_CLAIM=ZERO_OR_WRONG_MATCH"
             exit 1
