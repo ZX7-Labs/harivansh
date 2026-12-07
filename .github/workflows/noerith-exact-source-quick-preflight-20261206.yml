@@ -157,7 +157,10 @@ jobs:
           # Source-free compiler diagnostic. Whitelisted source basenames and
           # exact line numbers only; never release private code or messages.
           allowed={"owner_note_view.rs","owner_note_catalog.rs","owner_note_delete.rs",
-                   "owner_terminal.rs","owner_session.rs","lib.rs"}
+                   "owner_terminal.rs","owner_session.rs","lib.rs",
+                   "owner_work_verify.rs","owner_work_backup.rs",
+                   "owner_work_copy_inventory.rs","owner_note_save.rs",
+                   "owner_note_confirm.rs"}
           for path,line in re.findall(
               r"(?m)^\s*-->\s+([^:\s]+):([0-9]+):[0-9]+",data
           )[:8]:
