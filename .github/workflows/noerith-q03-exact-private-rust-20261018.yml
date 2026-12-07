@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: 69a4ec510ee7b061b12a1a10e44072bdfeca7666
+      TARGET_SHA: 4b55a0455e4b3057df3dfb45b272bab3439e4294
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -43,6 +43,30 @@ jobs:
           rustc --version >>"$LOGDIR/environment.txt"
           cargo --version >>"$LOGDIR/environment.txt"
           git rev-parse HEAD >>"$LOGDIR/environment.txt"
+          # First-principles RED/GREEN: real S04 scheduler source binding
+          # must be required before a held S07 original SQLCipher work claim.
+          # Private compiler/test stdout stays encrypted/ephemeral.
+          if ! timeout 600 cargo test --locked -p noerith-broker \
+              --test s04_s07_original_scheduled_claim \
+              >"$LOGDIR/original-s04-s07-scheduled-claim.log" 2>&1; then
+            echo "SOURCE_PRIVATE_S04_S07_SCHEDULED_CLAIM=FAIL"
+            python3 - "$LOGDIR/original-s04-s07-scheduled-claim.log" <<'PY'
+          import pathlib,re,sys
+          data=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          codes=sorted(set(re.findall(r"error\[(E[0-9]{4})\]",data)))
+          print("S04_S07_SCHEDULED_CLAIM_ERROR_COUNT="+str(len(codes)))
+          for code in codes[:6]: print("S04_S07_SCHEDULED_CLAIM_RUST_CODE="+code)
+          print("S04_S07_SCHEDULED_CLAIM_FAILURE_CLASS="+
+                ("COMPILER" if codes else "TEST" if "test result: FAILED" in data else "OTHER"))
+          PY
+            exit 1
+          fi
+          if ! grep -Eq 'test result: ok\. 2 passed; 0 failed;' \
+              "$LOGDIR/original-s04-s07-scheduled-claim.log"; then
+            echo "SOURCE_PRIVATE_S04_S07_SCHEDULED_CLAIM=ZERO_OR_WRONG_MATCH"
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_S04_S07_SCHEDULED_CLAIM=PASS"
           # Exact test-first Linux kernel clock admission gate. Diagnose
           # private Rust compiler failures by fixed error-class codes only.
           # Keep all original full inherited gates below unchanged.
