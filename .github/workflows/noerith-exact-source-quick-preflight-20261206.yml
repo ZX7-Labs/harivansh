@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
-      TARGET_SHA: 3f881a73677b8cb38c3ecf41d31264fb2e256985
+      TARGET_SHA: 34e2f0c278638eaf854d3e0b91533f9809481aba
       PYTHONDONTWRITEBYTECODE: "1"
       CARGO_TERM_COLOR: never
     steps:
@@ -56,6 +56,7 @@ jobs:
             crates/noerith-broker/tests/original_local_oci_integration.rs
             crates/noerith-model-linux/src/owner_session.rs
             crates/noerith-model-linux/src/owner_terminal.rs
+            crates/noerith-model-linux/src/owner_local_oci.rs
             crates/noerith-model-linux/src/owner_note_catalog.rs
             crates/noerith-model-linux/src/owner_note_view.rs
             crates/noerith-model-linux/src/owner_note_search.rs
@@ -107,7 +108,7 @@ jobs:
           # inherited gates. This is only a Cargo check; the full original
           # pinned native link, real PTY and all gates remain mandatory.
           if ! timeout 600 cargo check --locked -p noerith-model-linux \
-              --features pinned-llama-fd --all-targets \
+              --features owner-local-oci --all-targets \
               >"$LOGDIR/notes-tty-feature-compile.log" 2>&1; then
             echo "SOURCE_PRIVATE_NOTES_TTY_COMPILE=FAIL"
             python3 - "$LOGDIR/notes-tty-feature-compile.log" <<'PY'
@@ -353,7 +354,7 @@ jobs:
             exit 1
           fi
           echo "SOURCE_PRIVATE_S07_RESULT_STORAGE_COMPILE=PASS"
-          if ! timeout 1200 cargo check --locked -p noerith-model-linux --lib --features pinned-llama-fd \
+          if ! timeout 1200 cargo check --locked -p noerith-model-linux --lib --features owner-local-oci \
               >"$LOGDIR/original-result-tty-compile.log" 2>&1; then
             echo "SOURCE_PRIVATE_S07_RESULT_TTY_COMPILE=FAIL"
             python3 - "$LOGDIR/original-result-tty-compile.log" <<'PY'
