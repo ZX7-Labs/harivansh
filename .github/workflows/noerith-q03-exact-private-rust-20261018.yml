@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: 3f881a73677b8cb38c3ecf41d31264fb2e256985
+      TARGET_SHA: b8d46ddc4547cfb4e20ff5822d6e9a4009487690
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -218,7 +218,7 @@ jobs:
           # Rust compilation (do not misclassify an expected FFI link failure).
           # The unfiltered native Rust feature test AND exact one-test proof
           # run after the reviewed llama.cpp/GGML CMake link below.
-          if ! cargo check --locked -p noerith-model-linux --all-targets --features pinned-llama-fd >"$LOGDIR/s07-owner-tty-create-focused.log" 2>&1; then
+          if ! cargo check --locked -p noerith-model-linux --all-targets --features owner-local-oci >"$LOGDIR/s07-owner-tty-create-focused.log" 2>&1; then
             echo "SOURCE_PRIVATE_S07_TTY_CREATE_COMPILE=FAIL"
             python3 - "$LOGDIR/s07-owner-tty-create-focused.log" <<'PY'
           import pathlib,re,sys
@@ -254,7 +254,7 @@ jobs:
           # This compiles new owner TTY and work-session production code but
           # cannot claim native C++ linkage; the inherited pinned-link gate
           # still builds and runs the real ABI later in this same workflow.
-          check s04-production-feature-clippy cargo clippy --locked -p noerith-model-linux --lib --features pinned-llama-fd --message-format=json -- -D warnings
+          check s04-production-feature-clippy cargo clippy --locked -p noerith-model-linux --lib --features owner-local-oci --message-format=json -- -D warnings
           if [ "$status" -ne 0 ]; then
             echo "SOURCE_PRIVATE_S04_FEATURE_EARLY=FAIL"
             python3 - "$LOGDIR/s04-production-feature-clippy.log" <<'PY'
@@ -508,7 +508,7 @@ jobs:
           # expensive native C++/GGUF link run. This is an additional cheap
           # precondition; all inherited 40 protected gates still execute on
           # a successful candidate. Raw compiler messages remain encrypted.
-          if ! cargo check --locked -p noerith-model-linux --all-targets --features pinned-llama-fd --message-format=json >"$LOGDIR/source-private-native-tests-preflight.jsonl" 2>&1; then
+          if ! cargo check --locked -p noerith-model-linux --all-targets --features owner-local-oci --message-format=json >"$LOGDIR/source-private-native-tests-preflight.jsonl" 2>&1; then
             echo "SOURCE_PRIVATE_NATIVE_TEST_COMPILE=FAIL"
             python3 - "$LOGDIR/source-private-native-tests-preflight.jsonl" <<'PY'
           import json, pathlib, re, sys
@@ -742,7 +742,7 @@ jobs:
           # logs. Only allowlisted error-code and private repo-relative
           # file/line metadata leave the runner; no message, source, symbol,
           # token, command line, secret or raw compiler stderr.
-          if ! cargo clippy --locked -p noerith-model-linux --lib --features pinned-llama-fd --message-format=json -- -D warnings >"$LOGDIR/source-private-native-preflight.jsonl" 2>&1; then
+          if ! cargo clippy --locked -p noerith-model-linux --lib --features owner-local-oci --message-format=json -- -D warnings >"$LOGDIR/source-private-native-preflight.jsonl" 2>&1; then
             echo "SOURCE_PRIVATE_NATIVE_PRODUCTION=FAIL"
             python3 - "$LOGDIR/source-private-native-preflight.jsonl" <<'PY'
           import json, pathlib, re, sys
@@ -921,6 +921,16 @@ jobs:
             echo "SOURCE_PRIVATE_S07_TTY_RESULT=PASS"
           else
             echo "SOURCE_PRIVATE_S07_TTY_RESULT=FAIL"
+            status=1
+          fi
+          # The native pinned Rust+C++ suite now also exercises the new
+          # original S05→S07 owner TTY denial exactly once. This additional
+          # gate may not be satisfied by old S07 TTY RESULT tests or by
+          # a successfully linked but never executed feature.
+          if grep -Fqx 'NOERITH_ORIGINAL_TTY_OCI_DENIAL_NATIVE=PASS' "$LOGDIR/s04-pinned-header.log"; then
+            echo "SOURCE_PRIVATE_ORIGINAL_TTY_OCI_DENIAL=PASS"
+          else
+            echo "SOURCE_PRIVATE_ORIGINAL_TTY_OCI_DENIAL=FAIL"
             status=1
           fi
           # Strictly source-free failure classes; ALL raw compiler/source

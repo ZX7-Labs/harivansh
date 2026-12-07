@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
-      TARGET_SHA: 3f881a73677b8cb38c3ecf41d31264fb2e256985
+      TARGET_SHA: b8d46ddc4547cfb4e20ff5822d6e9a4009487690
       PINNED_IMAGE: rust@sha256:ff521445a372125ed4f76e1453a1f8098f2d05332d1601d30db1c1f62757e730
       CARGO_TERM_COLOR: never
       PYTHONDONTWRITEBYTECODE: "1"
@@ -370,6 +370,35 @@ jobs:
             exit 1
           fi
           echo "S05_REAL_ORIGINAL_SQLCIPHER_RESULT=PASS"
+          # A distinct positive original owner keyboard → genuine original
+          # OCI stdin → held S07 SQLCipher → original TTY kernel ACK → source
+          # result readback. The S05 Docker image is already preregistered
+          # and provisioned by the protected real-OCl profile above.
+          # Reuse the exact pinned upstream static native test verifier;
+          # keep all raw model/PTY/owner data in PRIVATE encrypted logs.
+          if ! NOERITH_REAL_OCI_PINNED_IMAGE="$PINNED_IMAGE" \
+              timeout 1800 sh native/noerith_llama_fd/tests/check_pinned_header.sh \
+              >"$LOGDIR/s05-original-owner-pty-native.log" 2>&1; then
+            echo "S05_REAL_ORIGINAL_TTY_OCI=FAIL"
+            python3 - "$LOGDIR/s05-original-owner-pty-native.log" <<'PY'
+          import pathlib,re,sys
+          raw=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          codes=sorted(set(re.findall(r"error\\[(E[0-9]{4})\\]",raw)))
+          print("S05_REAL_ORIGINAL_TTY_NATIVE_CLASS="+
+                ("COMPILER" if codes else "TEST" if "test result: FAILED" in raw
+                 else "MODEL_OR_RUNTIME"))
+          print("S05_REAL_ORIGINAL_TTY_NATIVE_ERROR_COUNT="+str(len(codes)))
+          for code in codes[:5]:
+              print("S05_REAL_ORIGINAL_TTY_NATIVE_ERROR_CODE="+code)
+          PY
+            exit 1
+          fi
+          if ! grep -Fqx 'NOERITH_ORIGINAL_TTY_OCI_REAL_POSITIVE=PASS' \
+              "$LOGDIR/s05-original-owner-pty-native.log"; then
+            echo "S05_REAL_ORIGINAL_TTY_OCI=ZERO_OR_WRONG_MATCH"
+            exit 1
+          fi
+          echo "S05_REAL_ORIGINAL_TTY_OCI=PASS"
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
           git status --porcelain >"$LOGDIR/source-status-private.txt"
           if test -s "$LOGDIR/source-status-private.txt"; then
