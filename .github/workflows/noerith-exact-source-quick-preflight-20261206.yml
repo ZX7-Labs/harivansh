@@ -72,10 +72,21 @@ jobs:
           if ! rustfmt --check --edition 2024 "${files[@]}" >"$LOGDIR/rustfmt-check.log" 2>&1; then
             echo "SOURCE_PRIVATE_CURRENT_RUSTFMT=FAIL"
             if rustfmt --edition 2024 "${files[@]}" >"$LOGDIR/rustfmt-generate.log" 2>&1; then
-              for file in "${files[@]}"; do
-                python3 "$GITHUB_WORKSPACE/scripts/noerith-format-recipe.py" \
-                  --source-root "$ROOT" --file "$file" --expected-revision "$TARGET_SHA"
-              done
+              # rustfmt traverses child modules; a fixed handpicked list
+              # cannot discover formatting diffs inside recursively visited
+              # tracked source files. Emit content-free authenticated copy
+              # recipes for the actual changed Rust files only.
+              changed=0
+              while IFS= read -r -d '' file; do
+                case "$file" in
+                  *.rs)
+                    changed=$((changed + 1))
+                    python3 "$GITHUB_WORKSPACE/scripts/noerith-format-recipe.py" \
+                      --source-root "$ROOT" --file "$file" --expected-revision "$TARGET_SHA"
+                    ;;
+                esac
+              done < <(git diff --name-only --diff-filter=M -z)
+              echo "SOURCE_PRIVATE_CURRENT_FORMAT_CHANGED_COUNT=$changed"
             else
               echo "SOURCE_PRIVATE_CURRENT_FORMAT_RECIPE=BLOCKED"
             fi
