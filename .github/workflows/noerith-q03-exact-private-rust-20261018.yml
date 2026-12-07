@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: 7454dd9d94afc328cf89bcf938a8a8a167258b65
+      TARGET_SHA: d87d6dd354e6600342cf5fa86ececf560e6252ed
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -931,6 +931,16 @@ jobs:
             echo "SOURCE_PRIVATE_ORIGINAL_TTY_OCI_DENIAL=PASS"
           else
             echo "SOURCE_PRIVATE_ORIGINAL_TTY_OCI_DENIAL=FAIL"
+            status=1
+          fi
+          # Authenticated original-control routing must preserve the
+          # SAME canonical keyboard input across command selection and the
+          # existing protected TTY executor; zero matched route tests do not
+          # count, and no signed-model prompt can enter control routing.
+          if grep -Fqx 'NOERITH_ORIGINAL_TTY_CONTROL_ROUTE_NATIVE=PASS' "$LOGDIR/s04-pinned-header.log"; then
+            echo "SOURCE_PRIVATE_ORIGINAL_CONTROL_ROUTE=PASS"
+          else
+            echo "SOURCE_PRIVATE_ORIGINAL_CONTROL_ROUTE=FAIL"
             status=1
           fi
           # Strictly source-free failure classes; ALL raw compiler/source
