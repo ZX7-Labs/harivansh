@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: 329507480dccdd3c4ea6f6592e6cee926a6b2707
+      TARGET_SHA: a70feeda70147466eec8e38a5311f64f7f4c790a
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
@@ -43,6 +43,25 @@ jobs:
           rustc --version >>"$LOGDIR/environment.txt"
           cargo --version >>"$LOGDIR/environment.txt"
           git rev-parse HEAD >>"$LOGDIR/environment.txt"
+          # Exact test-first Linux kernel clock admission gate. Diagnose
+          # private Rust compiler failures by fixed error-class codes only.
+          # Keep all original full inherited gates below unchanged.
+          if ! timeout 480 cargo check --locked -p noerith-model-linux \
+              --features owner-local-oci --all-targets \
+              >"$LOGDIR/owner-linux-kernel-clock-check.log" 2>&1; then
+            echo "SOURCE_PRIVATE_OWNER_KERNEL_CLOCK=FAIL"
+            python3 - "$LOGDIR/owner-linux-kernel-clock-check.log" <<'PY'
+          import pathlib,re,sys
+          private=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          codes=sorted(set(re.findall(r"error\[(E[0-9]{4})\]",private)))
+          print("SOURCE_PRIVATE_OWNER_KERNEL_CLOCK_ERROR_COUNT="+str(len(codes)))
+          for code in codes[:6]: print("SOURCE_PRIVATE_OWNER_KERNEL_CLOCK_RUST_CODE="+code)
+          print("SOURCE_PRIVATE_OWNER_KERNEL_CLOCK_FAILURE_CLASS="+
+                ("COMPILER" if codes else "OTHER"))
+          PY
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_OWNER_KERNEL_CLOCK=PASS"
           status=0
           check() {
             local label="$1"
