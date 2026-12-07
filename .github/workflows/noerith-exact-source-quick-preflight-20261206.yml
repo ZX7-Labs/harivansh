@@ -72,6 +72,7 @@ jobs:
             crates/noerith-model-linux/src/owner_note_delete.rs
             crates/noerith-model-linux/src/owner_note_save.rs
             crates/noerith-model-linux/src/owner_note_confirm.rs
+            crates/noerith-model-linux/src/owner_note_confirm.rs
             crates/noerith-broker/tests/s03_s04_ledger_bound_graph.rs
             crates/noerith-model-linux/src/lib.rs
             crates/noerith-sandbox-oci/src/lib.rs
