@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
-      TARGET_SHA: 41c64bbe006c93627a04bdd674ae09188e1681b8
+      TARGET_SHA: 7892455e9db1beddee9d13e49d91e4c69e1f0783
       PYTHONDONTWRITEBYTECODE: "1"
       CARGO_TERM_COLOR: never
     steps:
@@ -174,6 +174,30 @@ jobs:
             exit 1
           fi
           echo "SOURCE_PRIVATE_OWNER_TTY_CLIPPY=PASS"
+          # Independent S03 external effect/idempotency boundary audit runs
+          # the full real SQLCipher dispatch-attempt contract. All traces,
+          # key strings, private tests and failure stdout remain in ephemeral
+          # source-private logs; only generic pass/fail/error class is public.
+          if ! timeout 600 cargo test --locked -p noerith-effects \
+              --test dispatch_attempt_contract -- --test-threads=1 \
+              >"$LOGDIR/s03-idempotency-attempts.log" 2>&1; then
+            echo "SOURCE_PRIVATE_S03_IDEMPOTENCY_ATTEMPTS=FAIL"
+            python3 - "$LOGDIR/s03-idempotency-attempts.log" <<'PY'
+          import pathlib,re,sys
+          data=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          codes=sorted(set(re.findall(r"error\[(E[0-9]{4})\]",data)))
+          category=("COMPILER" if codes else
+                    "TEST" if "test result: FAILED" in data else
+                    "RUSTFMT_OR_CARGO" if "error:" in data else "OTHER")
+          print("S03_IDEMPOTENCY_ATTEMPTS_FAILURE_CLASS="+category)
+          print("S03_IDEMPOTENCY_ATTEMPTS_FAILED_TEST_COUNT="+
+                str(len(re.findall(r"(?m)^test .+ \.\.\. FAILED$",data))))
+          for code in codes[:4]:
+              print("S03_IDEMPOTENCY_ATTEMPTS_RUST_ERROR_CODE="+code)
+          PY
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_S03_IDEMPOTENCY_ATTEMPTS=PASS"
           # Confirm a genuine already-persisted, independently observed S03
           # note appears in current owner-scoped catalog; denial/fake-Ok and
           # deletion must not leak/revive the private note.

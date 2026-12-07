@@ -11,6 +11,7 @@ import sys
 
 _ALLOWED = frozenset({
     "owner_terminal.rs", "owner_session.rs", "owner_local_oci.rs",
+    "owner_work_copy_inventory.rs",
     "owner_note_catalog.rs", "owner_note_view.rs", "owner_note_search.rs",
     "owner_note_delete.rs", "lib.rs", "loaded_single_file.rs",
     "source_output_fence.rs", "unix_text_output.rs",
