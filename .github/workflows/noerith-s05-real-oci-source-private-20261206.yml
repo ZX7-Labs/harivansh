@@ -383,10 +383,36 @@ jobs:
             python3 - "$LOGDIR/s05-original-owner-pty-native.log" <<'PY'
           import pathlib,re,sys
           raw=pathlib.Path(sys.argv[1]).read_text(errors="replace")
-          codes=sorted(set(re.findall(r"error\\[(E[0-9]{4})\\]",raw)))
-          print("S05_REAL_ORIGINAL_TTY_NATIVE_CLASS="+
-                ("COMPILER" if codes else "TEST" if "test result: FAILED" in raw
-                 else "MODEL_OR_RUNTIME"))
+          # Source-free diagnostic only. No source lines, prompts, owner data,
+          # assertion transcripts, Docker IDs, linker args or private paths
+          # may cross the public verification bridge. Unlike the previous
+          # regex, this pattern is a validated raw Python regex.
+          codes=sorted(set(re.findall(r"error\[(E[0-9]{4})\]",raw)))
+          indicators={
+              "PINNED_STATIC_LINK": "NOERITH_PINNED_STATIC_LINK=PASS",
+              "RUST_NATIVE_FEATURE": "NOERITH_PINNED_RUST_NATIVE_FEATURE_LINK=PASS",
+              "ORIGINAL_TTY_DENIAL": "NOERITH_ORIGINAL_TTY_OCI_DENIAL_NATIVE=PASS",
+              "ORIGINAL_TTY_REAL": "NOERITH_ORIGINAL_TTY_OCI_REAL_POSITIVE=PASS",
+              "REAL_QWEN_FD": "NOERITH_PINNED_RUST_NATIVE_FEATURE_LINK=PASS",
+          }
+          for key,token in indicators.items():
+              print("S05_REAL_ORIGINAL_TTY_STAGE_"+key+"="+
+                    ("PASS" if token in raw else "NOT_REACHED"))
+          if codes or re.search(r"(?m)^error:",raw):
+              cls="COMPILER_OR_LINKER"
+          elif "real original owner PTY/S05/S07 acceptance failed" in raw:
+              cls="REAL_ORIGINAL_TTY_TEST"
+          elif "original owner TTY OCI denial integration did not pass exactly once" in raw:
+              cls="ORIGINAL_TTY_DENIAL_TEST"
+          elif "test result: FAILED" in raw:
+              cls="RUST_TEST"
+          elif "curl: (" in raw:
+              cls="PUBLIC_FIXTURE_FETCH"
+          elif "FAILED" in raw or "failed" in raw:
+              cls="NATIVE_OR_RUNTIME"
+          else:
+              cls="NATIVE_UNKNOWN"
+          print("S05_REAL_ORIGINAL_TTY_NATIVE_CLASS="+cls)
           print("S05_REAL_ORIGINAL_TTY_NATIVE_ERROR_COUNT="+str(len(codes)))
           for code in codes[:5]:
               print("S05_REAL_ORIGINAL_TTY_NATIVE_ERROR_CODE="+code)
