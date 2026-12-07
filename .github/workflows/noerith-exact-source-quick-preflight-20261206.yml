@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
-      TARGET_SHA: 1a5e695a51a05d6b5cda29e94c9367dd75ca2319
+      TARGET_SHA: 6ec29e5eba7c9763a3b4b492f988394a07abb4a4
       PYTHONDONTWRITEBYTECODE: "1"
       CARGO_TERM_COLOR: never
     steps:
@@ -64,6 +64,7 @@ jobs:
             crates/noerith-model-linux/src/signed_file_admission.rs
             crates/noerith-model-linux/src/owner_terminal.rs
             crates/noerith-model-linux/src/owner_work_copy_inventory.rs
+            crates/noerith-model-linux/src/owner_work_backup.rs
             crates/noerith-model-linux/src/owner_local_oci.rs
             crates/noerith-model-linux/src/owner_note_catalog.rs
             crates/noerith-model-linux/src/owner_note_view.rs
