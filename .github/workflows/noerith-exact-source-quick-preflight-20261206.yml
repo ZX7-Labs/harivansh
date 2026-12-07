@@ -165,12 +165,21 @@ jobs:
           codes=sorted(set(re.findall(r"error\[(E[0-9]{4})\]",raw)))
           print("S04_S07_CLAIM_RUST_ERROR_COUNT="+str(len(codes)))
           for code in codes[:5]: print("S04_S07_CLAIM_RUST_ERROR_CODE="+code)
+          # Persist no private identifier; a truncated sha256 of an
+          # unresolved compiler import helps classify a private E0432.
+          if "E0432" in codes:
+              for token in re.findall(r"`([^`]+)`",raw):
+                  if token.startswith("noerith_"):
+                      import hashlib
+                      print("S04_S07_UNRESOLVED_IMPORT_SHA256_16="+
+                            hashlib.sha256(token.encode()).hexdigest()[:16])
+                      break
           print("S04_S07_CLAIM_FAILURE_CLASS="+
                 ("COMPILER" if codes else "TEST" if "test result: FAILED" in raw else "OTHER"))
           PY
             exit 1
           fi
-          if ! grep -Fq 'test result: ok. 2 passed; 0 failed;' \
+          if ! grep -Fq 'test result: ok. 3 passed; 0 failed;' \
               "$LOGDIR/s04-s07-bound-original-claim.log"; then
             echo "SOURCE_PRIVATE_S04_S07_ORIGINAL_CLAIM=ZERO_OR_WRONG_MATCH"
             exit 1
