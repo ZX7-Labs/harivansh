@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
-      TARGET_SHA: 69a4ec510ee7b061b12a1a10e44072bdfeca7666
+      TARGET_SHA: e984bfa69eb30efefc1eea21ae3f80591d90a3aa
       PYTHONDONTWRITEBYTECODE: "1"
       CARGO_TERM_COLOR: never
     steps:
@@ -128,6 +128,30 @@ jobs:
             exit 1
           fi
           echo "SOURCE_PRIVATE_WORKSPACE_RUSTFMT=PASS"
+          # Genuine original owner SQLCipher CLAIM_WORK and S04 immutable
+          # ready/protected-conflict regressions. Keep all raw Rust diagnostics
+          # private and output only bounded classes in the public control.
+          if ! timeout 600 cargo test --locked -p noerith-broker \
+              --test s04_s07_original_scheduled_claim -- --test-threads=1 \
+              >"$LOGDIR/s04-s07-bound-original-claim.log" 2>&1; then
+            echo "SOURCE_PRIVATE_S04_S07_ORIGINAL_CLAIM=FAIL"
+            python3 - "$LOGDIR/s04-s07-bound-original-claim.log" <<'PY'
+          import pathlib,re,sys
+          raw=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          codes=sorted(set(re.findall(r"error\[(E[0-9]{4})\]",raw)))
+          print("S04_S07_CLAIM_RUST_ERROR_COUNT="+str(len(codes)))
+          for code in codes[:5]: print("S04_S07_CLAIM_RUST_ERROR_CODE="+code)
+          print("S04_S07_CLAIM_FAILURE_CLASS="+
+                ("COMPILER" if codes else "TEST" if "test result: FAILED" in raw else "OTHER"))
+          PY
+            exit 1
+          fi
+          if ! grep -Fq 'test result: ok. 2 passed; 0 failed;' \
+              "$LOGDIR/s04-s07-bound-original-claim.log"; then
+            echo "SOURCE_PRIVATE_S04_S07_ORIGINAL_CLAIM=ZERO_OR_WRONG_MATCH"
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_S04_S07_ORIGINAL_CLAIM=PASS"
           # Protocol RED/GREEN first: the original OCI result must use an
           # independent post-return clock, not a caller's pre-execution time.
           # Raw Rust diagnostics remain in the ephemeral PRIVATE checkout.
