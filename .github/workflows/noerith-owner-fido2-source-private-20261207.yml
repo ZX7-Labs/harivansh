@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      TARGET_SHA: f3ee2b7302aed7e01b7cde18da0b9bda55fba0ec
+      TARGET_SHA: 1a2425b30685326f58f0ff30ff27d436f2de72b8
       # RED is an expected *test assertion* failure, not a successful verifier.
       EXPECT_RED: "0"
       EXPECT_RUST_BRIDGE_RED: "0"
@@ -94,7 +94,8 @@ jobs:
                >"$BASE/test-inventory.log" 2>&1 || \
              ! grep -Fq 'owner_fido2_assertion' "$BASE/test-inventory.log" || \
              ! grep -Fq 'owner_fido2_hardware_denial' "$BASE/test-inventory.log" || \
-             ! grep -Fq 'Total Tests: 2' "$BASE/test-inventory.log"; then
+             ! grep -Fq 'owner_fido2_pending_enrollment' "$BASE/test-inventory.log" || \
+             ! grep -Fq 'Total Tests: 3' "$BASE/test-inventory.log"; then
             echo "OWNER_FIDO2_EXACT_TEST_INVENTORY=FAIL"
             exit 1
           fi
