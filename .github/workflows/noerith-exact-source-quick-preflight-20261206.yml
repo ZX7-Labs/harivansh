@@ -57,6 +57,7 @@ jobs:
             crates/noerith-broker/src/original_local_oci.rs
             crates/noerith-broker/tests/original_local_oci_integration.rs
             crates/noerith-model-linux/src/owner_session.rs
+            crates/noerith-model-linux/src/signed_file_admission.rs
             crates/noerith-model-linux/src/owner_terminal.rs
             crates/noerith-model-linux/src/owner_local_oci.rs
             crates/noerith-model-linux/src/owner_note_catalog.rs
