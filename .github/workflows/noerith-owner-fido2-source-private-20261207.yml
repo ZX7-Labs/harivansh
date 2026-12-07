@@ -1,0 +1,117 @@
+name: NOERITH native original-owner FIDO2 source-private proof
+on:
+  push:
+    branches: [build/noerith-q03-isolated-verification-20261018]
+    paths: [.github/workflows/noerith-owner-fido2-source-private-20261207.yml]
+permissions:
+  contents: read
+jobs:
+  exact-native-ctap2:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      TARGET_SHA: 7114e72b0181408717712602a7d3d0d16b0f8971
+      # RED is an expected *test assertion* failure, not a successful verifier.
+      EXPECT_RED: "1"
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate existing source-free relay custody
+        shell: bash
+        run: bash tests/test-noerith-relay-contract.sh
+      - name: Checkout exact private original source without exporting plaintext
+        env:
+          PRIVATE_READ_TOKEN: ${{ secrets.PRIVATE_READ_TOKEN }}
+        shell: bash
+        run: bash scripts/checkout-noerith-private.sh
+      - name: Build SHA-256-pinned upstream libfido2 1.17.0 and test exact private C
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/noerith-private-source"
+          BASE="$RUNNER_TEMP/noerith-ctap2-native"
+          mkdir -p -m 700 "$BASE"
+          test "$(git -C "$ROOT" rev-parse HEAD)" = "$TARGET_SHA"
+          test -z "$(git -C "$ROOT" status --porcelain)"
+          if ! sudo apt-get update -qq >"$BASE/dependencies.log" 2>&1 || \
+             ! sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
+               pkg-config cmake libssl-dev libcbor-dev libudev-dev zlib1g-dev \
+               >>"$BASE/dependencies.log" 2>&1; then
+            echo "OWNER_FIDO2_PINNED_NATIVE_DEPS=BLOCKED"
+            exit 1
+          fi
+          SOURCE_TAR="$BASE/libfido2-1.17.0.tar.gz"
+          if ! curl --fail --location --silent --show-error \
+            "https://developers.yubico.com/libfido2/Releases/libfido2-1.17.0.tar.gz" \
+            -o "$SOURCE_TAR" >"$BASE/download.log" 2>&1; then
+            echo "OWNER_FIDO2_UPSTREAM_TARBALL=BLOCKED"
+            exit 1
+          fi
+          if ! printf '%s  %s\n' \
+            c1012c8871d71b65872fd5ff1a9d6b0838a55683a03e85ba97479ce57129c736 \
+            "$SOURCE_TAR" | sha256sum -c - >"$BASE/sha256.log" 2>&1; then
+            echo "OWNER_FIDO2_UPSTREAM_SHA256=FAIL"
+            exit 1
+          fi
+          echo "OWNER_FIDO2_UPSTREAM_SHA256=PASS"
+          tar -xzf "$SOURCE_TAR" -C "$BASE" >"$BASE/extract.log" 2>&1
+          if ! cmake -S "$BASE/libfido2-1.17.0" -B "$BASE/upstream-build" \
+            -DCMAKE_INSTALL_PREFIX="$BASE/pinned-install" \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_SHARED_LIBS=ON \
+            -DBUILD_STATIC_LIBS=OFF \
+            -DBUILD_TESTS=OFF \
+            -DBUILD_EXAMPLES=OFF \
+            -DBUILD_TOOLS=OFF \
+            -DBUILD_MANPAGES=OFF \
+            -DUSE_PCSC=OFF \
+            -DUSE_HIDAPI=OFF \
+            >"$BASE/upstream-configure.log" 2>&1 || \
+             ! cmake --build "$BASE/upstream-build" --parallel 2 >"$BASE/upstream-build.log" 2>&1 || \
+             ! cmake --install "$BASE/upstream-build" >"$BASE/upstream-install.log" 2>&1; then
+            echo "OWNER_FIDO2_UPSTREAM_BUILD=BLOCKED"
+            exit 1
+          fi
+          echo "OWNER_FIDO2_UPSTREAM_BUILD=PASS"
+          export PKG_CONFIG_PATH="$BASE/pinned-install/lib/pkgconfig:$BASE/pinned-install/lib64/pkgconfig"
+          export LD_LIBRARY_PATH="$BASE/pinned-install/lib:$BASE/pinned-install/lib64"
+          if ! pkg-config --atleast-version=1.17.0 libfido2 || \
+             ! cmake -S "$ROOT/native/noerith_owner_fido2" \
+               -B "$BASE/owner-build" -DCMAKE_BUILD_TYPE=Release \
+               >"$BASE/owner-configure.log" 2>&1 || \
+             ! cmake --build "$BASE/owner-build" --parallel 2 \
+               >"$BASE/owner-build.log" 2>&1; then
+            echo "OWNER_FIDO2_SOURCE_NATIVE_COMPILE=BLOCKED"
+            exit 1
+          fi
+          echo "OWNER_FIDO2_SOURCE_NATIVE_COMPILE=PASS"
+          set +e
+          ctest --test-dir "$BASE/owner-build" --output-on-failure \
+            >"$BASE/owner-test.log" 2>&1
+          status=$?
+          set -e
+          if [ "$EXPECT_RED" = "1" ]; then
+            if [ "$status" -ne 0 ] && \
+               grep -Fq 'OWNER_FIDO2_POSITIVE=FAIL' "$BASE/owner-test.log"; then
+              echo "OWNER_FIDO2_ASSERTION_RED=PASS"
+            else
+              echo "OWNER_FIDO2_ASSERTION_RED=FAIL"
+              exit 1
+            fi
+          else
+            if [ "$status" -ne 0 ] || \
+               ! grep -Fq '100% tests passed' "$BASE/owner-test.log"; then
+              echo "OWNER_FIDO2_ASSERTION_GREEN=FAIL"
+              exit 1
+            fi
+            echo "OWNER_FIDO2_ASSERTION_GREEN=PASS"
+          fi
+          test "$(git -C "$ROOT" rev-parse HEAD)" = "$TARGET_SHA"
+          test -z "$(git -C "$ROOT" status --porcelain)"
+          echo "OWNER_FIDO2_EXACT_SOURCE_PRIVATE_CUSTODY=PASS"
+      - name: Delete ephemeral private source and build diagnostics
+        if: always()
+        shell: bash
+        run: rm -rf "$RUNNER_TEMP/noerith-private-source" "$RUNNER_TEMP/noerith-ctap2-native"
