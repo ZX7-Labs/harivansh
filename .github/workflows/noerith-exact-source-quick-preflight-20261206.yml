@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
-      TARGET_SHA: 77926d09e09dee0cc44cb5bc6ebb628a413a382f
+      TARGET_SHA: 75ac71c04c082a155b4042f1321086d2da19e980
       PYTHONDONTWRITEBYTECODE: "1"
       CARGO_TERM_COLOR: never
     steps:
@@ -106,6 +106,15 @@ jobs:
             exit 1
           fi
           echo "SOURCE_PRIVATE_WORKSPACE_RUSTFMT=PASS"
+          # Syntax-check the actual private pinned-native feature test
+          # driver BEFORE a costly real GGUF/C++ build. Keep raw parser
+          # diagnostics private, and do not write any Python cache files.
+          if ! python3 -c 'import ast,pathlib; ast.parse(pathlib.Path("native/noerith_llama_fd/tests/verify_rust_native_feature_link.py").read_text(encoding="utf-8"))' \
+              >"$LOGDIR/native-feature-test-driver-syntax.log" 2>&1; then
+            echo "SOURCE_PRIVATE_NATIVE_FEATURE_TEST_DRIVER_SYNTAX=FAIL"
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_NATIVE_FEATURE_TEST_DRIVER_SYNTAX=PASS"
           # Targeted SOURCE-PRIVATE new owner catalog build, before expensive
           # inherited gates. This is only a Cargo check; the full original
           # pinned native link, real PTY and all gates remain mandatory.
