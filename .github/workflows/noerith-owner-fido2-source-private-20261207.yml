@@ -169,6 +169,35 @@ jobs:
             if [ "$status" -ne 0 ] || \
                ! grep -Fq '100% tests passed' "$BASE/owner-test.log"; then
               echo "OWNER_FIDO2_ASSERTION_GREEN=FAIL"
+              # Source-private CTest stdout/stderr are NEVER published.
+              # Disclose only a fixed already-public test inventory label
+              # and a truncated digest of a bounded first failure marker;
+              # do not print filenames, fixture messages or native bytes.
+              python3 - "$BASE/owner-test.log" <<'PY'
+          import hashlib,pathlib,re,sys
+          raw=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          allow=("owner_fido2_assertion","owner_fido2_hardware_denial",
+                 "owner_fido2_pending_enrollment","owner_fido2_discovered_device",
+                 "owner_fido2_pending_request","owner_fido2_attestation_chain",
+                 "owner_fido2_mds_signature")
+          failed=[]
+          for name in allow:
+              if re.search(r"Test #[0-9]+:\\s*"+re.escape(name)+r"\\s+.*\\*\\*\\*Failed",raw):
+                  failed.append(name)
+          print("OWNER_FIDO2_CTEST_FAILED_SUITE_COUNT="+str(len(failed)))
+          for name in failed[:2]: print("OWNER_FIDO2_CTEST_FAILED_SUITE="+name)
+          markers=[]
+          for line in raw.splitlines():
+              item=line.strip()
+              if (len(item) <= 120 and
+                  re.fullmatch(r"[A-Z][A-Z0-9_]+(?:=FAIL)?",item) and
+                  item not in {"FAIL","FAILED"}):
+                  h=hashlib.sha256(item.encode()).hexdigest()[:16]
+                  if h not in markers: markers.append(h)
+          print("OWNER_FIDO2_CTEST_FAILURE_MARKER_COUNT="+str(len(markers)))
+          for marker in markers[:3]:
+              print("OWNER_FIDO2_CTEST_FAILURE_MARKER_SHA256_16="+marker)
+          PY
               exit 1
             fi
             echo "OWNER_FIDO2_ASSERTION_GREEN=PASS"
