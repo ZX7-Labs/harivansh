@@ -2,7 +2,10 @@ name: NOERITH native original-owner FIDO2 source-private proof
 on:
   push:
     branches: [build/noerith-q03-isolated-verification-20261018]
-    paths: [.github/workflows/noerith-owner-fido2-source-private-20261207.yml]
+    paths:
+      - .github/workflows/noerith-owner-fido2-source-private-20261207.yml
+      - scripts/checkout-noerith-private.sh
+      - tests/test-noerith-relay-contract.sh
 permissions:
   contents: read
 jobs:
