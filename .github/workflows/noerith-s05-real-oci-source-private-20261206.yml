@@ -15,7 +15,7 @@ jobs:
       CARGO_TERM_COLOR: never
       PYTHONDONTWRITEBYTECODE: "1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # pinned v4.4.0
         with:
           persist-credentials: false
       - name: Verify existing source-free private bridge contract
@@ -457,7 +457,7 @@ jobs:
           echo "S05_REAL_PRIVATE_DIAGNOSTICS_CIPHERTEXT=READY"
       - name: Upload ciphertext only
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # pinned v4.6.2
         with:
           name: noerith-s05-real-oci-encrypted-diagnostics
           path: ${{ runner.temp }}/noerith-s05-real-diagnostics.cms
