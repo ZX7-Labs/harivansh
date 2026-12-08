@@ -31,6 +31,48 @@ if grep -R -n -E 'set -x|cat .*\.log|tail .*\.log|tee .*\.log|actions/upload-art
   exit 1
 fi
 
+# Source-private workflows load an authenticated read-only credential. Enforce
+# already qualified, exact GitHub action identities, not mutable v4 tags.
+# Do not change the original encrypted-artifact contract or private source.
+python3 - <<'PY'
+import pathlib, re
+flows = {
+    ".github/workflows/noerith-owner-fido2-source-private-20261207.yml": (
+        "actions/checkout",
+    ),
+    ".github/workflows/noerith-exact-source-quick-preflight-20261206.yml": (
+        "actions/checkout",
+    ),
+    ".github/workflows/noerith-q03-exact-private-rust-20261018.yml": (
+        "actions/checkout", "actions/upload-artifact",
+    ),
+    ".github/workflows/noerith-s05-real-oci-source-private-20261206.yml": (
+        "actions/checkout", "actions/upload-artifact",
+    ),
+}
+pins = {
+    "actions/checkout": "11d5960a326750d5838078e36cf38b85af677262",
+    "actions/upload-artifact": "ea165f8d65b6e75b540449e92b4886f43607fa02",
+}
+for path, expected in flows.items():
+    body = pathlib.Path(path).read_text(encoding="utf-8")
+    actual = []
+    for line in body.splitlines():
+        m = re.match(r"^\s+(?:-\s+)?uses:\s+(\S+)(?:\s+#.*)?$", line)
+        if m:
+            actual.append(m.group(1))
+    wanted = [f"{name}@{pins[name]}" for name in expected]
+    if actual != wanted:
+        raise SystemExit("NOERITH_SOURCE_PRIVATE_ACTION_PIN_CONTRACT_FAILED")
+    if not re.search(r"(?m)^permissions:\n  contents: read$", body):
+        raise SystemExit("NOERITH_SOURCE_PRIVATE_READ_ONLY_PERMISSIONS_FAILED")
+    if "pull_request_target:" in body or "workflow_run:" in body:
+        raise SystemExit("NOERITH_SOURCE_PRIVATE_UNTRUSTED_TRIGGER_FAILED")
+    if "persist-credentials: false" not in body:
+        raise SystemExit("NOERITH_SOURCE_PRIVATE_PERSISTED_CREDENTIAL_FAILED")
+print("NOERITH_SOURCE_PRIVATE_IMMUTABLE_ACTIONS=PASS")
+PY
+
 valid_sha=0123456789abcdef0123456789abcdef01234567
 set +e
 TARGET_SHA="$valid_sha" PRIVATE_READ_TOKEN='' RUNNER_TEMP="${RUNNER_TEMP:-/tmp}/noerith-missing-secret"   bash scripts/checkout-noerith-private.sh >/tmp/noerith-missing-secret.out 2>&1
