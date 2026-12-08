@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      TARGET_SHA: 542e1f4d5f226d62d62a9c68c731695ae2502bca
+      TARGET_SHA: fb71879131466adea57285172ca24844f0483076
       # RED is an expected *test assertion* failure, not a successful verifier.
       EXPECT_RED: "0"
       EXPECT_RUST_BRIDGE_RED: "0"
@@ -373,6 +373,38 @@ jobs:
             exit 1
           fi
           echo "OWNER_FIDO2_ORIGINAL_KERNEL_ACTION=PASS"
+          # Original fresh MakeCredential registration: REAL kernel entropy
+          # and pseudonymous user handle, exact original RP and OS deadline,
+          # bounded post-device recheck. The new test is not hardware
+          # positive or independent issuer proof. All three tests mandatory.
+          set +e
+          (
+            cd "$ROOT"
+            timeout 240 cargo test --locked -p noerith-model-linux \
+              --features owner-fido2-native \
+              --lib owner_fido2_native::real_kernel_registration_request_tests:: \
+              -- --nocapture
+          ) >"$BASE/owner-original-kernel-registration.log" 2>&1
+          original_reg_status=$?
+          set -e
+          if [ "$original_reg_status" -ne 0 ] || \
+             ! grep -Fq 'test result: ok. 3 passed; 0 failed' \
+                "$BASE/owner-original-kernel-registration.log"; then
+            echo "OWNER_FIDO2_ORIGINAL_KERNEL_REGISTRATION=FAIL"
+            python3 - "$BASE/owner-original-kernel-registration.log" <<'PY'
+          import pathlib,re,sys
+          content=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          codes=sorted(set(re.findall(r"error\\[(E\\d{4})\\]",content)))
+          print("OWNER_FIDO2_KERNEL_REGISTRATION_FAILURE_CLASS="+(
+              "COMPILER" if codes else "TEST_ASSERTION" if
+              "test result: FAILED" in content else "OTHER"))
+          print("OWNER_FIDO2_KERNEL_REGISTRATION_RUST_CODE_COUNT="+str(len(codes)))
+          for code in codes[:5]:
+              print("OWNER_FIDO2_KERNEL_REGISTRATION_RUST_CODE="+code)
+          PY
+            exit 1
+          fi
+          echo "OWNER_FIDO2_ORIGINAL_KERNEL_REGISTRATION=PASS"
           # Execute the actual new GetInfo readiness tri-state/invalid-ABI
           # Rust unit tests, NOT merely compilation of the device CLI. Their
           # source is private and their raw output stays in the private log.
