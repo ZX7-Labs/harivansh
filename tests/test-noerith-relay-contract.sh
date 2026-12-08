@@ -5,6 +5,12 @@ bash -n scripts/validate-noerith-sha.sh
 bash -n scripts/checkout-noerith-private.sh
 bash -n scripts/run-noerith-verification.sh
 
+# Public-controller checkout must be source-free before ANY private
+# credential is resolved. No private source fixture is used here.
+python3 scripts/check-noerith-public-relay.py --self-test
+python3 scripts/check-noerith-public-relay.py
+grep -Fq 'python3 scripts/check-noerith-public-relay.py' scripts/checkout-noerith-private.sh
+
 grep -Fxq 'PRIVATE_REPOSITORY="ZX7-Labs/NOERITH"' scripts/checkout-noerith-private.sh
 grep -Fq 'fetch -q --no-tags --depth=1' scripts/checkout-noerith-private.sh
 grep -Fq 'rev-parse HEAD' scripts/checkout-noerith-private.sh
