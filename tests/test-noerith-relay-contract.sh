@@ -9,7 +9,14 @@ bash -n scripts/run-noerith-verification.sh
 # credential is resolved. No private source fixture is used here.
 python3 scripts/check-noerith-public-relay.py --self-test
 python3 scripts/check-noerith-public-relay.py
+grep -Fq 'env -u PRIVATE_READ_TOKEN -u GITHUB_TOKEN -u GH_TOKEN' scripts/checkout-noerith-private.sh
 grep -Fq 'python3 scripts/check-noerith-public-relay.py' scripts/checkout-noerith-private.sh
+python3 - <<'PY'
+from pathlib import Path
+body = Path("scripts/checkout-noerith-private.sh").read_text()
+assert body.index("env -u PRIVATE_READ_TOKEN") < body.index('PRIVATE_READ_TOKEN="${PRIVATE_READ_TOKEN:-}"')
+print("NOERITH_PUBLIC_RELAY_SECRETLESS_GUARD_ORDER=PASS")
+PY
 
 grep -Fxq 'PRIVATE_REPOSITORY="ZX7-Labs/NOERITH"' scripts/checkout-noerith-private.sh
 grep -Fq 'fetch -q --no-tags --depth=1' scripts/checkout-noerith-private.sh
