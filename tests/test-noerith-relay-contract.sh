@@ -5,7 +5,7 @@ bash -n scripts/validate-noerith-sha.sh
 bash -n scripts/checkout-noerith-private.sh
 bash -n scripts/run-noerith-verification.sh
 
-grep -Fq 'PRIVATE_REPOSITORY="oyzitjfzj/NOERITH"' scripts/checkout-noerith-private.sh
+grep -Fxq 'PRIVATE_REPOSITORY="ZX7-Labs/NOERITH"' scripts/checkout-noerith-private.sh
 grep -Fq 'fetch -q --no-tags --depth=1' scripts/checkout-noerith-private.sh
 grep -Fq 'rev-parse HEAD' scripts/checkout-noerith-private.sh
 grep -Fq 'python3 tools/verify_linux_oci_sandbox.py --self-test-only' scripts/run-noerith-verification.sh
