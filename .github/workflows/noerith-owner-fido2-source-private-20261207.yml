@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      TARGET_SHA: a9eff7b3cac8113c17fcdcd3f3c5ab179d6f5d07
+      TARGET_SHA: 8d2100c8d9ae4e63806a30756524d8e89b932390
       # RED is an expected *test assertion* failure, not a successful verifier.
       EXPECT_RED: "0"
       EXPECT_RUST_BRIDGE_RED: "0"
@@ -134,7 +134,8 @@ jobs:
              ! grep -Fq 'owner_fido2_discovered_device' "$BASE/test-inventory.log" || \
              ! grep -Fq 'owner_fido2_pending_request' "$BASE/test-inventory.log" || \
              ! grep -Fq 'owner_fido2_attestation_chain' "$BASE/test-inventory.log" || \
-             ! grep -Fq 'Total Tests: 6' "$BASE/test-inventory.log"; then
+             ! grep -Fq 'owner_fido2_mds_signature' "$BASE/test-inventory.log" || \
+             ! grep -Fq 'Total Tests: 7' "$BASE/test-inventory.log"; then
             echo "OWNER_FIDO2_EXACT_TEST_INVENTORY=FAIL"
             exit 1
           fi
@@ -147,7 +148,7 @@ jobs:
           if [ "$EXPECT_PENDING_ORIGINAL_REQUEST_RED" = "1" ]; then
             if [ "$status" -ne 0 ] && \
                grep -Fq 'OWNER_FIDO2_PENDING_ORIGINAL_CHALLENGE_POSITIVE=FAIL' "$BASE/owner-test.log" && \
-               grep -Fq '1 tests failed out of 6' "$BASE/owner-test.log"; then
+               grep -Fq '1 tests failed out of 7' "$BASE/owner-test.log"; then
               echo "OWNER_FIDO2_PENDING_ORIGINAL_REQUEST_RED=PASS"
             else
               echo "OWNER_FIDO2_PENDING_ORIGINAL_REQUEST_RED=FAIL"
