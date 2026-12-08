@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      TARGET_SHA: e0e6fa54ccdb8054cc3b1dd75cb1b69de5721ca9
+      TARGET_SHA: 4f0737480b6ed50c388b99f28b51d632c082fdfa
       # RED is an expected *test assertion* failure, not a successful verifier.
       EXPECT_RED: "0"
       EXPECT_RUST_BRIDGE_RED: "0"
@@ -268,7 +268,7 @@ jobs:
             fi
           else
             if test "$rust_status" -ne 0 || \
-               ! grep -Fq 'test result: ok. 10 passed; 0 failed' "$BASE/rust-bridge.log"; then
+               ! grep -Fq 'test result: ok. 11 passed; 0 failed' "$BASE/rust-bridge.log"; then
               echo "OWNER_FIDO2_RUST_NATIVE_BEHAVIOR_GREEN=FAIL"
               python3 - "$BASE/rust-bridge.log" <<'PY'
           import pathlib,re,sys
