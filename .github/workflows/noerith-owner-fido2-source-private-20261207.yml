@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      TARGET_SHA: 884c0d6ce4755d2b05148efe0e45f54a17ba7ea5
+      TARGET_SHA: 7575ea3ccb2c5bb4a01260262cdc5f5c24268850
       # RED is an expected *test assertion* failure, not a successful verifier.
       EXPECT_RED: "0"
       EXPECT_RUST_BRIDGE_RED: "0"
@@ -268,7 +268,7 @@ jobs:
             fi
           else
             if test "$rust_status" -ne 0 || \
-               ! grep -Fq 'test result: ok. 14 passed; 0 failed' "$BASE/rust-bridge.log"; then
+               ! grep -Fq 'test result: ok. 15 passed; 0 failed' "$BASE/rust-bridge.log"; then
               echo "OWNER_FIDO2_RUST_NATIVE_BEHAVIOR_GREEN=FAIL"
               python3 - "$BASE/rust-bridge.log" <<'PY'
           import pathlib,re,sys
@@ -464,6 +464,38 @@ jobs:
             exit 1
           fi
           echo "OWNER_FIDO2_OFFLINE_EVIDENCE_GREEN=PASS"
+          # New real offline-signed-MDS->live-device enrollment preflight
+          # gate: malicious/absent JWS, signer CRLs and model substitution
+          # MUST fail BEFORE any irreversible MakeCredential. These are
+          # source-private negative tests; do not simulate human hardware.
+          set +e
+          (
+            cd "$ROOT"
+            timeout 240 cargo test --locked -p noerith-model-linux \
+              --features owner-fido2-native \
+              --lib owner_fido2_offline::signed_live_registration_preflight_tests:: \
+              -- --nocapture
+          ) >"$BASE/owner-signed-live-preflight.log" 2>&1
+          signed_live_status=$?
+          set -e
+          if [ "$signed_live_status" -ne 0 ] || \
+             ! grep -Fq 'test result: ok. 2 passed; 0 failed' \
+                "$BASE/owner-signed-live-preflight.log"; then
+            echo "OWNER_FIDO2_SIGNED_LIVE_REGISTRATION_PREFLIGHT=FAIL"
+            python3 - "$BASE/owner-signed-live-preflight.log" <<'PY'
+          import pathlib,re,sys
+          content=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          codes=sorted(set(re.findall(r"error\\[(E\\d{4})\\]",content)))
+          print("OWNER_FIDO2_SIGNED_LIVE_PREFLIGHT_FAILURE_CLASS="+(
+              "COMPILER" if codes else "TEST_ASSERTION" if
+              "test result: FAILED" in content else "OTHER"))
+          print("OWNER_FIDO2_SIGNED_LIVE_PREFLIGHT_CODE_COUNT="+str(len(codes)))
+          for code in codes[:5]:
+              print("OWNER_FIDO2_SIGNED_LIVE_PREFLIGHT_RUST_CODE="+code)
+          PY
+            exit 1
+          fi
+          echo "OWNER_FIDO2_SIGNED_LIVE_REGISTRATION_PREFLIGHT=PASS"
           # The original human-facing Linux entrypoint must be a REAL
           # linked native binary. CI is not a user and MUST only test help
           # and the mandatory refusal to inspect devices through a pipe;
