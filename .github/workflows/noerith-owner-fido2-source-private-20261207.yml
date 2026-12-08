@@ -345,6 +345,33 @@ jobs:
             exit 1
           fi
           echo "OWNER_FIDO2_DEVICE_CLI_HUMAN_ONLY=PASS"
+          # Real Linux PTYs and pipes, not model-auth mocks: prove exact
+          # original terminal identity, master exclusion and bounded strict
+          # selection parsing, while ensuring no physical device is touched.
+          set +e
+          (
+            cd "$ROOT"
+            timeout 300 cargo test --locked -p noerith-model-linux \
+              --features owner-fido2-native \
+              --bin noerith-owner-device -- --nocapture
+          ) >"$BASE/owner-cli-original-tty-tests.log" 2>&1
+          tty_status=$?
+          set -e
+          if [ "$tty_status" -ne 0 ] || \
+             ! grep -Fq 'test result: ok. 4 passed; 0 failed' "$BASE/owner-cli-original-tty-tests.log"; then
+            echo "OWNER_FIDO2_ORIGINAL_TTY_NATIVE_TESTS=FAIL"
+            python3 - "$BASE/owner-cli-original-tty-tests.log" <<'PY'
+          import pathlib,re,sys
+          data=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          codes=sorted(set(re.findall(r"error\[(E\d{4})\]",data)))
+          print("OWNER_FIDO2_TTY_FAILURE_CLASS="+
+                ("COMPILER" if codes else "TEST_ASSERTION" if "test result: FAILED" in data else "OTHER"))
+          print("OWNER_FIDO2_TTY_RUST_CODE_COUNT="+str(len(codes)))
+          for code in codes[:4]: print("OWNER_FIDO2_TTY_RUST_ERROR_CODE="+code)
+          PY
+            exit 1
+          fi
+          echo "OWNER_FIDO2_ORIGINAL_TTY_NATIVE_TESTS=PASS"
           test "$(git -C "$ROOT" rev-parse HEAD)" = "$TARGET_SHA"
           test -z "$(git -C "$ROOT" status --porcelain)"
           echo "OWNER_FIDO2_EXACT_SOURCE_PRIVATE_CUSTODY=PASS"
