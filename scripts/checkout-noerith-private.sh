@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# The PUBLIC controller checkout must be source-free BEFORE a private read
-# credential is resolved or used. No private blob/diff/log is inspected here.
-# Only the fixed public path and sanitized PASS/FAIL markers are emitted.
-python3 scripts/check-noerith-public-relay.py
+# Check the PUBLIC current tip before constructing a Git auth header.
+# The token is already present in this step's environment, so strip it
+# from this unprivileged child; never confuse this structural guard with
+# authentication of mutable workflow code or historical leak clearance.
+# Only sanitized PASS/FAIL markers may leave this preflight.
+env -u PRIVATE_READ_TOKEN -u GITHUB_TOKEN -u GH_TOKEN \
+  python3 scripts/check-noerith-public-relay.py
 
 PRIVATE_REPOSITORY="ZX7-Labs/NOERITH"
 TARGET_SHA="${TARGET_SHA:?TARGET_SHA required}"
