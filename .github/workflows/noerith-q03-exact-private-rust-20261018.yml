@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: 721261a7c68cb98b436a74b7a8a5acdfedae36b2
+      TARGET_SHA: 5b471cdd547a97241deb925b4607a6e866ab79d4
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -1028,7 +1028,7 @@ jobs:
             echo "SOURCE_PRIVATE_ORIGINAL_CONTROL_ROUTE=FAIL"
             status=1
           fi
-          # Independent exact SOURCE-PRIVATE acceptance of all twenty-five
+          # Independent exact SOURCE-PRIVATE acceptance of all thirty-one
           # original linked-native test outcomes: signed-owner/issuer, real
           # SQLCipher WORK copy inventory, real encrypted online publication,
           # and nine distinct adversarial PTY/authority/file/budget denials.
@@ -1058,7 +1058,13 @@ jobs:
             NOERITH_ORIGINAL_WORK_VERIFY_TTY_NATIVE \
             NOERITH_ORIGINAL_WORK_VERIFY_TAMPER_NATIVE \
             NOERITH_ORIGINAL_WORK_VERIFY_GRANTS_NATIVE \
-            NOERITH_ORIGINAL_WORK_VERIFY_TAMPER_BYTES_NATIVE; do
+            NOERITH_ORIGINAL_WORK_VERIFY_TAMPER_BYTES_NATIVE \
+            NOERITH_ORIGINAL_PORTABLE_RESTORE_PREFLIGHT_TTY_NATIVE \
+            NOERITH_ORIGINAL_PORTABLE_RESTORE_PREFLIGHT_TAMPER_NATIVE \
+            NOERITH_ORIGINAL_PORTABLE_RESTORE_PREFLIGHT_GRANTS_NATIVE \
+            NOERITH_ORIGINAL_PORTABLE_RESTORE_PREFLIGHT_REVOKED_NATIVE \
+            NOERITH_ORIGINAL_PORTABLE_RESTORE_PREFLIGHT_ALIAS_NATIVE \
+            NOERITH_ORIGINAL_PORTABLE_RESTORE_PREFLIGHT_ROUTE_NATIVE; do
             if grep -Fqx "${marker}=PASS" "$LOGDIR/s04-pinned-header.log"; then
               echo "SOURCE_PRIVATE_${marker}=PASS"
             else
