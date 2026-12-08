@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
-      TARGET_SHA: 7e836bb4bfa03b398dad50978e3a475ea2048997
+      TARGET_SHA: d45493305fb9ef00b50cd4d3d5ffefb42154349e
       PYTHONDONTWRITEBYTECODE: "1"
       CARGO_TERM_COLOR: never
     steps:
@@ -139,8 +139,7 @@ jobs:
           # private and expose only fixed test/format categories.
           if ! timeout 600 cargo test --locked -p noerith-broker \
               --test s03_s04_ledger_bound_graph \
-              generic_s03_success_cannot_be_laundered_as_independent_provider_success \
-              -- --exact >"$LOGDIR/s03-original-note-evidence-gate.log" 2>&1; then
+              generic_ >"$LOGDIR/s03-original-note-evidence-gate.log" 2>&1; then
             if grep -Fq 'test result: FAILED' "$LOGDIR/s03-original-note-evidence-gate.log"; then
               echo "SOURCE_PRIVATE_S03_NOTE_GENERIC_SUCCESS=RED_ASSERTION"
             else
@@ -148,7 +147,7 @@ jobs:
             fi
             exit 1
           fi
-          if ! grep -Fq '1 passed; 0 failed' "$LOGDIR/s03-original-note-evidence-gate.log"; then
+          if ! grep -Fq '2 passed; 0 failed' "$LOGDIR/s03-original-note-evidence-gate.log"; then
             echo "SOURCE_PRIVATE_S03_NOTE_GENERIC_SUCCESS=ZERO_MATCH"
             exit 1
           fi
