@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
-      TARGET_SHA: 4f0737480b6ed50c388b99f28b51d632c082fdfa
+      TARGET_SHA: aa54d69460d3045850f927706423d407e302e6b5
       PYTHONDONTWRITEBYTECODE: "1"
       CARGO_TERM_COLOR: never
     steps:
