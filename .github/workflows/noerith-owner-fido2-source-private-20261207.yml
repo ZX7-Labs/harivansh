@@ -251,6 +251,34 @@ jobs:
             fi
             echo "OWNER_FIDO2_RUST_NATIVE_BEHAVIOR_GREEN=PASS"
           fi
+          # Newly integrated signed MDS3 issuer policy: separate from the
+          # ten device/bridge integration tests. Do not allow new Rust unit
+          # code to compile without executing its own adversarial assertions.
+          set +e
+          (
+            cd "$ROOT"
+            timeout 240 cargo test --locked -p noerith-model-linux \
+              --features owner-fido2-native \
+              --lib owner_fido2_mds::tests:: -- --nocapture
+          ) >"$BASE/rust-mds-policy.log" 2>&1
+          mds_status=$?
+          set -e
+          if [ "$mds_status" -ne 0 ] || \
+             ! grep -Fq 'test result: ok. 4 passed; 0 failed' "$BASE/rust-mds-policy.log"; then
+            echo "OWNER_FIDO2_MDS_POLICY_GREEN=FAIL"
+            python3 - "$BASE/rust-mds-policy.log" <<'PY'
+          import pathlib,re,sys
+          data=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          codes=sorted(set(re.findall(r"error\[(E\d{4})\]",data)))
+          print("OWNER_FIDO2_MDS_FAILURE_CLASS="+
+                ("COMPILER" if codes else "TEST_ASSERTION" if "test result: FAILED" in data else "OTHER"))
+          print("OWNER_FIDO2_MDS_RUST_CODE_COUNT="+str(len(codes)))
+          for code in codes[:5]:
+              print("OWNER_FIDO2_MDS_RUST_ERROR_CODE="+code)
+          PY
+            exit 1
+          fi
+          echo "OWNER_FIDO2_MDS_POLICY_GREEN=PASS"
           test "$(git -C "$ROOT" rev-parse HEAD)" = "$TARGET_SHA"
           test -z "$(git -C "$ROOT" status --porcelain)"
           echo "OWNER_FIDO2_EXACT_SOURCE_PRIVATE_CUSTODY=PASS"
