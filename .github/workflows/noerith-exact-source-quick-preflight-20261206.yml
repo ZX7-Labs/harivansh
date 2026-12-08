@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
-      TARGET_SHA: 1769b3bebaf357d89a232e5b43b42ca0245d50f8
+      TARGET_SHA: 79f6dc97dc1454883d2944b07221fa15140bb017
       PYTHONDONTWRITEBYTECODE: "1"
       CARGO_TERM_COLOR: never
     steps:
@@ -132,6 +132,27 @@ jobs:
             exit 1
           fi
           echo "SOURCE_PRIVATE_WORKSPACE_RUSTFMT=PASS"
+          # S03 real-provider NOTE capability security proof. A generic
+          # observed S03 success must NOT disclose metadata or plaintext
+          # or authorize deletion, even with a valid original provider row.
+          # Run before expensive unrelated native gates; keep Rust diagnostics
+          # private and expose only fixed test/format categories.
+          if ! timeout 600 cargo test --locked -p noerith-broker \
+              --test s03_s04_ledger_bound_graph \
+              generic_s03_success_cannot_be_laundered_as_independent_provider_success \
+              -- --exact >"$LOGDIR/s03-original-note-evidence-gate.log" 2>&1; then
+            if grep -Fq 'test result: FAILED' "$LOGDIR/s03-original-note-evidence-gate.log"; then
+              echo "SOURCE_PRIVATE_S03_NOTE_GENERIC_SUCCESS=RED_ASSERTION"
+            else
+              echo "SOURCE_PRIVATE_S03_NOTE_GENERIC_SUCCESS=COMPILER_OR_ENVIRONMENT_FAIL"
+            fi
+            exit 1
+          fi
+          if ! grep -Fq '1 passed; 0 failed' "$LOGDIR/s03-original-note-evidence-gate.log"; then
+            echo "SOURCE_PRIVATE_S03_NOTE_GENERIC_SUCCESS=ZERO_MATCH"
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_S03_NOTE_GENERIC_SUCCESS=PASS"
           # A hardware issuer is still absent, but the shared one-use action
           # challenge must be stable and non-ambiguous before any platform binds it.
           if ! timeout 420 cargo test --locked -p noerith-contracts \
