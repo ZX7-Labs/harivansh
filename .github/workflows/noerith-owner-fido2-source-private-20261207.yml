@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      TARGET_SHA: 3bb74fed9f6ada9f5a5a2690c93d527f223f8760
+      TARGET_SHA: 646a6b4335020f4a1f2c32b3b85a6a542a339000
       # RED is an expected *test assertion* failure, not a successful verifier.
       EXPECT_RED: "0"
       EXPECT_RUST_BRIDGE_RED: "0"
