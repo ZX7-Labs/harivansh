@@ -311,6 +311,37 @@ jobs:
             exit 1
           fi
           echo "OWNER_FIDO2_MDS_POLICY_GREEN=PASS"
+          # Execute the actual new GetInfo readiness tri-state/invalid-ABI
+          # Rust unit tests, NOT merely compilation of the device CLI. Their
+          # source is private and their raw output stays in the private log.
+          set +e
+          (
+            cd "$ROOT"
+            timeout 240 cargo test --locked -p noerith-model-linux \
+              --features owner-fido2-native \
+              --lib owner_fido2_native::getinfo_readiness_tests:: -- --nocapture
+          ) >"$BASE/owner-getinfo-readiness-unit.log" 2>&1
+          getinfo_status=$?
+          set -e
+          if [ "$getinfo_status" -ne 0 ] || \
+             ! grep -Fq 'test result: ok. 2 passed; 0 failed' \
+                "$BASE/owner-getinfo-readiness-unit.log"; then
+            echo "OWNER_FIDO2_GETINFO_READINESS_RUST=FAIL"
+            python3 - "$BASE/owner-getinfo-readiness-unit.log" <<'PY'
+          import pathlib,re,sys
+          log=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          codes=sorted(set(re.findall(r"error\\[(E\\d{4})\\]",log)))
+          print("OWNER_FIDO2_GETINFO_READINESS_FAILURE_CLASS="+(
+              "COMPILER" if codes else
+              "TEST_ASSERTION" if "test result: FAILED" in log else
+              "OTHER"))
+          print("OWNER_FIDO2_GETINFO_READINESS_CODE_COUNT="+str(len(codes)))
+          for code in codes[:5]:
+              print("OWNER_FIDO2_GETINFO_READINESS_RUST_CODE="+code)
+          PY
+            exit 1
+          fi
+          echo "OWNER_FIDO2_GETINFO_READINESS_RUST=PASS"
           # New FIDO MDS/CRL offline evidence owner: independently opened
           # private directory, nofollow file descriptors, hardlink/race/
           # FIFO denial and *opaque* unverified metadata input.
@@ -393,7 +424,7 @@ jobs:
           tty_status=$?
           set -e
           if [ "$tty_status" -ne 0 ] || \
-             ! grep -Fq 'test result: ok. 5 passed; 0 failed' "$BASE/owner-cli-original-tty-tests.log"; then
+             ! grep -Fq 'test result: ok. 6 passed; 0 failed' "$BASE/owner-cli-original-tty-tests.log"; then
             echo "OWNER_FIDO2_ORIGINAL_TTY_NATIVE_TESTS=FAIL"
             python3 - "$BASE/owner-cli-original-tty-tests.log" <<'PY'
           import pathlib,re,sys
