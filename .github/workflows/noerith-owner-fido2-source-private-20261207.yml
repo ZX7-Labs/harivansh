@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      TARGET_SHA: 009651a78ef0ed2c209e6f9199b56fcf101ddc67
+      TARGET_SHA: 1373ec706deb7bb1262ebd2a0a4f7947c771110a
       # RED is an expected *test assertion* failure, not a successful verifier.
       EXPECT_RED: "0"
       EXPECT_RUST_BRIDGE_RED: "0"
@@ -296,7 +296,7 @@ jobs:
           mds_status=$?
           set -e
           if [ "$mds_status" -ne 0 ] || \
-             ! grep -Fq 'test result: ok. 7 passed; 0 failed' "$BASE/rust-mds-policy.log"; then
+             ! grep -Fq 'test result: ok. 8 passed; 0 failed' "$BASE/rust-mds-policy.log"; then
             echo "OWNER_FIDO2_MDS_POLICY_GREEN=FAIL"
             python3 - "$BASE/rust-mds-policy.log" <<'PY'
           import pathlib,re,sys
@@ -311,6 +311,37 @@ jobs:
             exit 1
           fi
           echo "OWNER_FIDO2_MDS_POLICY_GREEN=PASS"
+          # Exact original credential + user-handle + complete x5c identity,
+          # before any assertion can be requested from a CRL-checked witness.
+          # These are public-byte adversarial software checks, never human UV.
+          set +e
+          (
+            cd "$ROOT"
+            timeout 240 cargo test --locked -p noerith-model-linux \
+              --features owner-fido2-native \
+              --lib owner_fido2_native::original_pending_evidence_binding_tests:: \
+              -- --nocapture
+          ) >"$BASE/owner-original-pending-binding.log" 2>&1
+          binding_status=$?
+          set -e
+          if [ "$binding_status" -ne 0 ] || \
+             ! grep -Fq 'test result: ok. 2 passed; 0 failed' \
+                "$BASE/owner-original-pending-binding.log"; then
+            echo "OWNER_FIDO2_ORIGINAL_PENDING_IDENTITY=FAIL"
+            python3 - "$BASE/owner-original-pending-binding.log" <<'PY'
+          import pathlib,re,sys
+          data=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          codes=sorted(set(re.findall(r"error\\[(E\\d{4})\\]",data)))
+          print("OWNER_FIDO2_ORIGINAL_PENDING_FAILURE_CLASS="+(
+              "COMPILER" if codes else
+              "TEST_ASSERTION" if "test result: FAILED" in data else "OTHER"))
+          print("OWNER_FIDO2_ORIGINAL_PENDING_RUST_CODE_COUNT="+str(len(codes)))
+          for code in codes[:5]:
+              print("OWNER_FIDO2_ORIGINAL_PENDING_RUST_CODE="+code)
+          PY
+            exit 1
+          fi
+          echo "OWNER_FIDO2_ORIGINAL_PENDING_IDENTITY=PASS"
           # Execute the actual new GetInfo readiness tri-state/invalid-ABI
           # Rust unit tests, NOT merely compilation of the device CLI. Their
           # source is private and their raw output stays in the private log.
