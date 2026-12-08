@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      TARGET_SHA: 027b065cf321a8b0aaea84ae91238504a3f52888
+      TARGET_SHA: 9a631487b9e64aa04e8af97a48dff07c39fbdce4
       # RED is an expected *test assertion* failure, not a successful verifier.
       EXPECT_RED: "0"
       EXPECT_RUST_BRIDGE_RED: "0"
@@ -268,7 +268,7 @@ jobs:
             fi
           else
             if test "$rust_status" -ne 0 || \
-               ! grep -Fq 'test result: ok. 13 passed; 0 failed' "$BASE/rust-bridge.log"; then
+               ! grep -Fq 'test result: ok. 14 passed; 0 failed' "$BASE/rust-bridge.log"; then
               echo "OWNER_FIDO2_RUST_NATIVE_BEHAVIOR_GREEN=FAIL"
               python3 - "$BASE/rust-bridge.log" <<'PY'
           import pathlib,re,sys
@@ -342,6 +342,37 @@ jobs:
             exit 1
           fi
           echo "OWNER_FIDO2_ORIGINAL_PENDING_IDENTITY=PASS"
+          # Actual Linux /proc-fstatfs boot UUID, CLOCK_BOOTTIME and
+          # kernel CSPRNG issue the first real fresh FIDO2 action request.
+          # This still never attests a human or issuer. Require ALL four
+          # regression/negative cases, do not accept mere compilation.
+          set +e
+          (
+            cd "$ROOT"
+            timeout 240 cargo test --locked -p noerith-model-linux \
+              --features owner-fido2-native \
+              --lib owner_linux_action::tests:: -- --nocapture
+          ) >"$BASE/owner-linux-original-action.log" 2>&1
+          original_action_status=$?
+          set -e
+          if [ "$original_action_status" -ne 0 ] || \
+             ! grep -Fq 'test result: ok. 4 passed; 0 failed' \
+                "$BASE/owner-linux-original-action.log"; then
+            echo "OWNER_FIDO2_ORIGINAL_KERNEL_ACTION=FAIL"
+            python3 - "$BASE/owner-linux-original-action.log" <<'PY'
+          import pathlib,re,sys
+          log=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          codes=sorted(set(re.findall(r"error\\[(E\\d{4})\\]",log)))
+          print("OWNER_FIDO2_KERNEL_ACTION_FAILURE_CLASS="+(
+              "COMPILER" if codes else "TEST_ASSERTION" if
+              "test result: FAILED" in log else "OTHER"))
+          print("OWNER_FIDO2_KERNEL_ACTION_ERROR_CODE_COUNT="+str(len(codes)))
+          for code in codes[:5]:
+              print("OWNER_FIDO2_KERNEL_ACTION_RUST_CODE="+code)
+          PY
+            exit 1
+          fi
+          echo "OWNER_FIDO2_ORIGINAL_KERNEL_ACTION=PASS"
           # Execute the actual new GetInfo readiness tri-state/invalid-ABI
           # Rust unit tests, NOT merely compilation of the device CLI. Their
           # source is private and their raw output stays in the private log.
