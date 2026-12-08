@@ -1,0 +1,31 @@
+name: NOERITH public source-free relay tracked-tree custody
+
+on:
+  push:
+    branches:
+      - "build/noerith-q03-isolated-verification-20261018"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: noerith-public-source-free-custody-20261208
+  cancel-in-progress: false
+
+jobs:
+  check-public-current-tree:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout PUBLIC controller only
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Reject public source and private keys before using ANY private credential
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/check-noerith-public-relay.py --self-test
+          python3 scripts/check-noerith-public-relay.py
+          bash tests/test-noerith-relay-contract.sh
+          echo "NOERITH_PUBLIC_RELAY_PRIVACY_GUARD=PASS"
