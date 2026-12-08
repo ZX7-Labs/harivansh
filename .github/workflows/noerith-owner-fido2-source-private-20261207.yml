@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      TARGET_SHA: 5893f0db5e35f61248b5ad499ff1b8f5318e0e04
+      TARGET_SHA: bc1173a47078d7e3603df6c2cfc1c868b2306ea2
       # RED is an expected *test assertion* failure, not a successful verifier.
       EXPECT_RED: "0"
       EXPECT_RUST_BRIDGE_RED: "0"
@@ -418,7 +418,7 @@ jobs:
           getinfo_status=$?
           set -e
           if [ "$getinfo_status" -ne 0 ] || \
-             ! grep -Fq 'test result: ok. 2 passed; 0 failed' \
+             ! grep -Fq 'test result: ok. 4 passed; 0 failed' \
                 "$BASE/owner-getinfo-readiness-unit.log"; then
             echo "OWNER_FIDO2_GETINFO_READINESS_RUST=FAIL"
             python3 - "$BASE/owner-getinfo-readiness-unit.log" <<'PY'
