@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# The PUBLIC controller checkout must be source-free BEFORE a private read
+# credential is resolved or used. No private blob/diff/log is inspected here.
+# Only the fixed public path and sanitized PASS/FAIL markers are emitted.
+python3 scripts/check-noerith-public-relay.py
+
 PRIVATE_REPOSITORY="ZX7-Labs/NOERITH"
 TARGET_SHA="${TARGET_SHA:?TARGET_SHA required}"
 PRIVATE_READ_TOKEN="${PRIVATE_READ_TOKEN:-}"
