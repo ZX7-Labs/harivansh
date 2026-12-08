@@ -182,7 +182,7 @@ jobs:
                  "owner_fido2_mds_signature")
           failed=[]
           for name in allow:
-              if re.search(r"Test #[0-9]+:\\s*"+re.escape(name)+r"\\s+.*\\*\\*\\*Failed",raw):
+              if re.search(r"Test #[0-9]+:\s*"+re.escape(name)+r"\s+.*\*\*\*Failed",raw):
                   failed.append(name)
           print("OWNER_FIDO2_CTEST_FAILED_SUITE_COUNT="+str(len(failed)))
           for name in failed[:2]: print("OWNER_FIDO2_CTEST_FAILED_SUITE="+name)
