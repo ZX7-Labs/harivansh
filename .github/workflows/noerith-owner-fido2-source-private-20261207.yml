@@ -372,6 +372,29 @@ jobs:
             exit 1
           fi
           echo "OWNER_FIDO2_ORIGINAL_TTY_NATIVE_TESTS=PASS"
+          # Independent real PTY smoke: util-linux script spawns a
+          # foreground controlling terminal, unlike a piped CI process.
+          # The actual OS device manifest may be empty; do not invent keys.
+          # Output stays strictly in ephemeral private log (may contain
+          # host device paths). Public evidence reports only PASS/FAIL.
+          if ! command -v script >/dev/null 2>&1; then
+            echo "OWNER_FIDO2_FOREGROUND_PTY_SMOKE=BLOCKED"
+            exit 1
+          fi
+          set +e
+          timeout 30 script -q -e \
+            -c "\"$ROOT/target/debug/noerith-owner-device\" --list" \
+            /dev/null >"$BASE/owner-cli-original-real-pty.log" 2>&1
+          pty_status=$?
+          set -e
+          if [ "$pty_status" -ne 0 ] || \
+             ! grep -Fq 'Current device transport candidates:' "$BASE/owner-cli-original-real-pty.log" || \
+             ! grep -Fq 'These paths are NOT enrolled owner credentials' "$BASE/owner-cli-original-real-pty.log" || \
+             grep -Fq 'Selected FIDO2 transport opened' "$BASE/owner-cli-original-real-pty.log"; then
+            echo "OWNER_FIDO2_FOREGROUND_PTY_SMOKE=FAIL"
+            exit 1
+          fi
+          echo "OWNER_FIDO2_FOREGROUND_PTY_SMOKE=PASS"
           test "$(git -C "$ROOT" rev-parse HEAD)" = "$TARGET_SHA"
           test -z "$(git -C "$ROOT" status --porcelain)"
           echo "OWNER_FIDO2_EXACT_SOURCE_PRIVATE_CUSTODY=PASS"
