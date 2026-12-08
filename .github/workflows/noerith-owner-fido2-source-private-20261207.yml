@@ -311,6 +311,34 @@ jobs:
             exit 1
           fi
           echo "OWNER_FIDO2_MDS_POLICY_GREEN=PASS"
+          # New FIDO MDS/CRL offline evidence owner: independently opened
+          # private directory, nofollow file descriptors, hardlink/race/
+          # FIFO denial and *opaque* unverified metadata input.
+          set +e
+          (
+            cd "$ROOT"
+            timeout 360 cargo test --locked -p noerith-model-linux \
+              --features owner-fido2-native \
+              --test original_fido2_offline_evidence -- --nocapture
+          ) >"$BASE/original-offline-evidence.log" 2>&1
+          offline_status=$?
+          set -e
+          if [ "$offline_status" -ne 0 ] || \
+             ! grep -Fq 'test result: ok. 8 passed; 0 failed' \
+                 "$BASE/original-offline-evidence.log"; then
+            echo "OWNER_FIDO2_OFFLINE_EVIDENCE_GREEN=FAIL"
+            python3 - "$BASE/original-offline-evidence.log" <<'PY'
+          import pathlib,re,sys
+          data=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          codes=sorted(set(re.findall(r"error\[(E\d{4})\]",data)))
+          print("OWNER_FIDO2_OFFLINE_EVIDENCE_FAILURE_CLASS="+
+                ("COMPILER" if codes else "TEST_ASSERTION" if "test result: FAILED" in data else "OTHER"))
+          print("OWNER_FIDO2_OFFLINE_EVIDENCE_RUST_CODE_COUNT="+str(len(codes)))
+          for code in codes[:5]: print("OWNER_FIDO2_OFFLINE_EVIDENCE_ERROR_CODE="+code)
+          PY
+            exit 1
+          fi
+          echo "OWNER_FIDO2_OFFLINE_EVIDENCE_GREEN=PASS"
           # The original human-facing Linux entrypoint must be a REAL
           # linked native binary. CI is not a user and MUST only test help
           # and the mandatory refusal to inspect devices through a pipe;
