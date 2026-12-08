@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-PRIVATE_REPOSITORY="oyzitjfzj/NOERITH"
+PRIVATE_REPOSITORY="ZX7-Labs/NOERITH"
 TARGET_SHA="${TARGET_SHA:?TARGET_SHA required}"
 PRIVATE_READ_TOKEN="${PRIVATE_READ_TOKEN:-}"
 DEST="${RUNNER_TEMP:-/tmp}/noerith-private-source"
