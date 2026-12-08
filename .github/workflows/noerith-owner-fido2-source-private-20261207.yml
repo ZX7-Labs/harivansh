@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      TARGET_SHA: 9e84158205738c5489d20e172f6369671128588e
+      TARGET_SHA: 2dab56c81980e83d119241df322d6b1ac937dd43
       # RED is an expected *test assertion* failure, not a successful verifier.
       EXPECT_RED: "0"
       EXPECT_RUST_BRIDGE_RED: "0"
@@ -264,7 +264,7 @@ jobs:
           mds_status=$?
           set -e
           if [ "$mds_status" -ne 0 ] || \
-             ! grep -Fq 'test result: ok. 5 passed; 0 failed' "$BASE/rust-mds-policy.log"; then
+             ! grep -Fq 'test result: ok. 7 passed; 0 failed' "$BASE/rust-mds-policy.log"; then
             echo "OWNER_FIDO2_MDS_POLICY_GREEN=FAIL"
             python3 - "$BASE/rust-mds-policy.log" <<'PY'
           import pathlib,re,sys
