@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      TARGET_SHA: bc1173a47078d7e3603df6c2cfc1c868b2306ea2
+      TARGET_SHA: b84522d31f24da672fc9a0a56eac2396926f0be6
       # RED is an expected *test assertion* failure, not a successful verifier.
       EXPECT_RED: "0"
       EXPECT_RUST_BRIDGE_RED: "0"
@@ -449,7 +449,7 @@ jobs:
           offline_status=$?
           set -e
           if [ "$offline_status" -ne 0 ] || \
-             ! grep -Fq 'test result: ok. 8 passed; 0 failed' \
+             ! grep -Fq 'test result: ok. 10 passed; 0 failed' \
                  "$BASE/original-offline-evidence.log"; then
             echo "OWNER_FIDO2_OFFLINE_EVIDENCE_GREEN=FAIL"
             python3 - "$BASE/original-offline-evidence.log" <<'PY'
