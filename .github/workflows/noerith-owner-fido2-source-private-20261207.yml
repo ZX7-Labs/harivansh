@@ -340,7 +340,7 @@ jobs:
           set -e
           if [ "$cli_help" -ne 0 ] || [ "$cli_pipe" -ne 2 ] || \
              [ "$cli_probe" -ne 2 ] || \
-             ! grep -Fq 'NO owner' "$BASE/owner-cli-help.log"; then
+             ! grep -Fq 'No operation authenticates an owner' "$BASE/owner-cli-help.log"; then
             echo "OWNER_FIDO2_DEVICE_CLI_HUMAN_ONLY=FAIL"
             exit 1
           fi
