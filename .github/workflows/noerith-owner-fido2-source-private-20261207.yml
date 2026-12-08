@@ -268,7 +268,7 @@ jobs:
             fi
           else
             if test "$rust_status" -ne 0 || \
-               ! grep -Fq 'test result: ok. 11 passed; 0 failed' "$BASE/rust-bridge.log"; then
+               ! grep -Fq 'test result: ok. 12 passed; 0 failed' "$BASE/rust-bridge.log"; then
               echo "OWNER_FIDO2_RUST_NATIVE_BEHAVIOR_GREEN=FAIL"
               python3 - "$BASE/rust-bridge.log" <<'PY'
           import pathlib,re,sys
@@ -311,6 +311,40 @@ jobs:
             exit 1
           fi
           echo "OWNER_FIDO2_MDS_POLICY_GREEN=PASS"
+          # The original human-facing Linux entrypoint must be a REAL
+          # linked native binary. CI is not a user and MUST only test help
+          # and the mandatory refusal to inspect devices through a pipe;
+          # it never selects or probes an actual owner's authenticator.
+          set +e
+          (
+            cd "$ROOT"
+            timeout 300 cargo run --locked --quiet -p noerith-model-linux \
+              --features owner-fido2-native --bin noerith-owner-device \
+              -- --help
+          ) >"$BASE/owner-cli-help.log" 2>&1
+          cli_help=$?
+          (
+            cd "$ROOT"
+            timeout 30 cargo run --locked --quiet -p noerith-model-linux \
+              --features owner-fido2-native --bin noerith-owner-device \
+              -- --list
+          ) >"$BASE/owner-cli-pipe.log" 2>&1
+          cli_pipe=$?
+          (
+            cd "$ROOT"
+            timeout 30 cargo run --locked --quiet -p noerith-model-linux \
+              --features owner-fido2-native --bin noerith-owner-device \
+              -- --probe
+          ) >"$BASE/owner-cli-denied-probe.log" 2>&1
+          cli_probe=$?
+          set -e
+          if [ "$cli_help" -ne 0 ] || [ "$cli_pipe" -ne 2 ] || \
+             [ "$cli_probe" -ne 2 ] || \
+             ! grep -Fq 'NO owner' "$BASE/owner-cli-help.log"; then
+            echo "OWNER_FIDO2_DEVICE_CLI_HUMAN_ONLY=FAIL"
+            exit 1
+          fi
+          echo "OWNER_FIDO2_DEVICE_CLI_HUMAN_ONLY=PASS"
           test "$(git -C "$ROOT" rev-parse HEAD)" = "$TARGET_SHA"
           test -z "$(git -C "$ROOT" status --porcelain)"
           echo "OWNER_FIDO2_EXACT_SOURCE_PRIVATE_CUSTODY=PASS"
