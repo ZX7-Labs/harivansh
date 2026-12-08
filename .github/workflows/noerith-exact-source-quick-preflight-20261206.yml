@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
-      TARGET_SHA: d45493305fb9ef00b50cd4d3d5ffefb42154349e
+      TARGET_SHA: 758ca647ad9bbd27e6c0bf0d73e819ba73ff78fb
       PYTHONDONTWRITEBYTECODE: "1"
       CARGO_TERM_COLOR: never
     steps:
@@ -152,6 +152,25 @@ jobs:
             exit 1
           fi
           echo "SOURCE_PRIVATE_S03_NOTE_GENERIC_SUCCESS=PASS"
+          # The inherited real broker/native provider path must preserve the
+          # established InvalidBinding error for pre-confirmed original notes,
+          # rather than reporting a fake I/O outage or accepting plaintext.
+          if ! timeout 600 cargo test --locked -p noerith-broker \
+              --test s03_controlled_release \
+              s03_actual_broker_dispatch_commits_real_local_note_with_independent_sqlcipher_observation \
+              -- --exact >"$LOGDIR/s03-original-note-confirmed-compat.log" 2>&1; then
+            if grep -Fq 'test result: FAILED' "$LOGDIR/s03-original-note-confirmed-compat.log"; then
+              echo "SOURCE_PRIVATE_S03_NOTE_PRECONFIRMED=RED_ASSERTION"
+            else
+              echo "SOURCE_PRIVATE_S03_NOTE_PRECONFIRMED=COMPILER_OR_ENVIRONMENT_FAIL"
+            fi
+            exit 1
+          fi
+          if ! grep -Fq '1 passed; 0 failed' "$LOGDIR/s03-original-note-confirmed-compat.log"; then
+            echo "SOURCE_PRIVATE_S03_NOTE_PRECONFIRMED=ZERO_MATCH"
+            exit 1
+          fi
+          echo "SOURCE_PRIVATE_S03_NOTE_PRECONFIRMED=PASS"
           # A hardware issuer is still absent, but the shared one-use action
           # challenge must be stable and non-ambiguous before any platform binds it.
           if ! timeout 420 cargo test --locked -p noerith-contracts \
