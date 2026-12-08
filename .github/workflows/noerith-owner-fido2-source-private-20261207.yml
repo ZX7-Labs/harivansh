@@ -268,7 +268,7 @@ jobs:
             fi
           else
             if test "$rust_status" -ne 0 || \
-               ! grep -Fq 'test result: ok. 12 passed; 0 failed' "$BASE/rust-bridge.log"; then
+               ! grep -Fq 'test result: ok. 13 passed; 0 failed' "$BASE/rust-bridge.log"; then
               echo "OWNER_FIDO2_RUST_NATIVE_BEHAVIOR_GREEN=FAIL"
               python3 - "$BASE/rust-bridge.log" <<'PY'
           import pathlib,re,sys
@@ -365,9 +365,16 @@ jobs:
               -- --probe
           ) >"$BASE/owner-cli-denied-probe.log" 2>&1
           cli_probe=$?
+          (
+            cd "$ROOT"
+            timeout 30 cargo run --locked --quiet -p noerith-model-linux \
+              --features owner-fido2-native --bin noerith-owner-device \
+              -- --inspect
+          ) >"$BASE/owner-cli-denied-inspect.log" 2>&1
+          cli_inspect=$?
           set -e
           if [ "$cli_help" -ne 0 ] || [ "$cli_pipe" -ne 2 ] || \
-             [ "$cli_probe" -ne 2 ] || \
+             [ "$cli_probe" -ne 2 ] || [ "$cli_inspect" -ne 2 ] || \
              ! grep -Fq 'No operation authenticates an owner' "$BASE/owner-cli-help.log"; then
             echo "OWNER_FIDO2_DEVICE_CLI_HUMAN_ONLY=FAIL"
             exit 1
@@ -386,7 +393,7 @@ jobs:
           tty_status=$?
           set -e
           if [ "$tty_status" -ne 0 ] || \
-             ! grep -Fq 'test result: ok. 4 passed; 0 failed' "$BASE/owner-cli-original-tty-tests.log"; then
+             ! grep -Fq 'test result: ok. 5 passed; 0 failed' "$BASE/owner-cli-original-tty-tests.log"; then
             echo "OWNER_FIDO2_ORIGINAL_TTY_NATIVE_TESTS=FAIL"
             python3 - "$BASE/owner-cli-original-tty-tests.log" <<'PY'
           import pathlib,re,sys
