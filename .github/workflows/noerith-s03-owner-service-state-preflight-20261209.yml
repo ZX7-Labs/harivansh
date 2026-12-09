@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
-      TARGET_SHA: 36065d3525de2f63fc23fa18fee7678f583a6522
+      TARGET_SHA: 28c828531132a67bb84c7c2bec39cf22d1fec724
       CARGO_TERM_COLOR: never
       RUSTUP_TOOLCHAIN: "1.98.1"
     steps:
@@ -89,7 +89,7 @@ jobs:
             # The original private Rust diagnostics never leave this runner.
             exit 1
           fi
-          if ! grep -Fq '1 passed; 0 failed' "$RUNNER_TEMP/noerith-notes-no-model.log"; then
+          if ! grep -Fq '4 passed; 0 failed' "$RUNNER_TEMP/noerith-notes-no-model.log"; then
             echo "S03_NOTES_MODEL_INDEPENDENT=ZERO_OR_WRONG_MATCH"
             exit 1
           fi
