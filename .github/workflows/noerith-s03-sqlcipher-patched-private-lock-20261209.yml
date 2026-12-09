@@ -1,0 +1,158 @@
+name: NOERITH S03 SQLCipher source-private security migration
+on:
+  push:
+    branches: [build/noerith-q03-isolated-verification-20261018]
+    paths: [.github/workflows/noerith-s03-sqlcipher-patched-private-lock-20261209.yml]
+permissions:
+  contents: read
+jobs:
+  pinned-sqlcipher-migration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    env:
+      TARGET_SHA: d090578a257c13857643e3504b205dea34c2cb0d
+      RUSTUP_TOOLCHAIN: "1.98.1"
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Enforce existing public source-free control
+        run: bash tests/test-noerith-relay-contract.sh
+      - name: Read exact original private source only in ephemeral runner
+        env:
+          PRIVATE_READ_TOKEN: ${{ secrets.PRIVATE_READ_TOKEN }}
+        run: bash scripts/checkout-noerith-private.sh
+      - name: Install pinned Rust and confirm original test RED
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/noerith-private-source"
+          test "$(git -C "$ROOT" rev-parse HEAD)" = "$TARGET_SHA"
+          test -z "$(git -C "$ROOT" status --porcelain)"
+          if ! rustup toolchain install 1.98.1 --profile minimal --component rustfmt --no-self-update >"$RUNNER_TEMP/s03-toolchain.log" 2>&1; then
+            echo "S03_PINNED_TOOLCHAIN=BLOCKED"
+            exit 1
+          fi
+          set +e
+          (cd "$ROOT" && timeout 720 cargo test --locked -p noerith-storage --test q03_storage q03_sqlcipher_native_runtime_has_patched_wal_baseline -- --exact) >"$RUNNER_TEMP/s03-original-red.log" 2>&1
+          code=$?
+          set -e
+          if test "$code" -eq 0 || ! grep -Fq 'test result: FAILED. 0 passed; 1 failed' "$RUNNER_TEMP/s03-original-red.log" || grep -Eq 'error\[E[0-9]{4}\]' "$RUNNER_TEMP/s03-original-red.log"; then
+            echo "S03_ORIGINAL_PATCHED_SQLCIPHER_ASSERTION_RED=FAIL"
+            exit 1
+          fi
+          echo "S03_ORIGINAL_PATCHED_SQLCIPHER_ASSERTION_RED=PASS"
+      - name: Regenerate full pinned Cargo.lock against patched SQLCipher source
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/noerith-private-source"
+          python3 - "$ROOT/Cargo.toml" <<'PY'
+          from pathlib import Path
+          import sys
+          p=Path(sys.argv[1])
+          source=p.read_text()
+          old='rusqlite = { version = "=0.40.2", features = ["bundled-sqlcipher-vendored-openssl", "backup"] }'
+          assert source.count(old)==1, "unexpected original workspace dependency"
+          p.write_text(source.replace(old,old.replace('=0.40.2','=0.42.0')))
+          PY
+          if ! (cd "$ROOT" && timeout 480 cargo update -p rusqlite --precise 0.42.0) >"$RUNNER_TEMP/s03-cargo-update.log" 2>&1; then
+            echo "S03_CARGO_PATCHED_SOURCE_RESOLUTION=FAIL"
+            exit 1
+          fi
+          python3 - "$ROOT/Cargo.lock" <<'PY'
+          import sys,tomllib
+          pkgs={}
+          for p in tomllib.loads(open(sys.argv[1],"rb").read().decode())["package"]:
+              pkgs.setdefault(p["name"],set()).add(p["version"])
+          expected={"rusqlite":{"0.42.0"},"libsqlite3-sys":{"0.40.0"},"sqlcipher-src":{"420.0.0"}}
+          assert all(pkgs.get(k)==v for k,v in expected.items()), "unqualified SQLCipher source"
+          PY
+          if ! (cd "$ROOT" && cargo metadata --locked --no-deps --format-version 1 >/dev/null) >"$RUNNER_TEMP/s03-cargo-metadata.log" 2>&1; then
+            echo "S03_PATCHED_LOCK_INCONSISTENT=FAIL"
+            exit 1
+          fi
+          echo "S03_PATCHED_SQLCIPHER_CARGO_LOCK=PASS"
+      - name: Prove actual patched native runtime and real storage/Notes behavior
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/noerith-private-source"
+          if ! (cd "$ROOT" && timeout 720 cargo test --locked -p noerith-storage --test q03_storage q03_sqlcipher_native_runtime_has_patched_wal_baseline -- --exact) >"$RUNNER_TEMP/s03-patched-green.log" 2>&1; then
+            echo "S03_PATCHED_NATIVE_RUNTIME_GREEN=FAIL"
+            exit 1
+          fi
+          grep -Fq 'test result: ok. 1 passed; 0 failed' "$RUNNER_TEMP/s03-patched-green.log"
+          echo "S03_PATCHED_NATIVE_RUNTIME_GREEN=PASS"
+          if ! (cd "$ROOT" && timeout 720 cargo test --locked -p noerith-storage --test q03_storage -- --test-threads=1) >"$RUNNER_TEMP/s03-q03-storage.log" 2>&1; then
+            echo "S03_PATCHED_Q03_STORAGE_REGRESSIONS=FAIL"
+            exit 1
+          fi
+          echo "S03_PATCHED_Q03_STORAGE_REGRESSIONS=PASS"
+          if ! (cd "$ROOT" && timeout 720 cargo test --locked -p noerith-broker --test s03_local_note_provider -- --test-threads=1) >"$RUNNER_TEMP/s03-note-provider.log" 2>&1; then
+            echo "S03_PATCHED_ORIGINAL_NOTE_PROVIDER=FAIL"
+            exit 1
+          fi
+          echo "S03_PATCHED_ORIGINAL_NOTE_PROVIDER=PASS"
+          if ! (cd "$ROOT" && cargo fmt --all -- --check) >"$RUNNER_TEMP/s03-fmt.log" 2>&1; then
+            echo "S03_PATCHED_SOURCE_FORMAT=FAIL"
+            exit 1
+          fi
+          echo "S03_PATCHED_SOURCE_FORMAT=PASS"
+      - name: Encrypt lock and diagnostics for local private-only integration
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          ROOT="$RUNNER_TEMP/noerith-private-source"
+          test -f "$ROOT/Cargo.lock"
+          cat >"$RUNNER_TEMP/s03-recipient.pem" <<'CERT'
+-----BEGIN CERTIFICATE-----
+MIIEVzCCAr+gAwIBAgIUVBYDtKRAGWEg+6ZzqrG8EnY/kz0wDQYJKoZIhvcNAQEL
+BQAwOzE5MDcGA1UEAwwwTk9FUklUSC1sb2NhbC1zb3VyY2UtcHJpdmF0ZS1taWdy
+YXRpb24tcmVjaXBpZW50MB4XDTI2MTIwOTA0MDQyN1oXDTI2MTIxMDA0MDQyN1ow
+OzE5MDcGA1UEAwwwTk9FUklUSC1sb2NhbC1zb3VyY2UtcHJpdmF0ZS1taWdyYXRp
+b24tcmVjaXBpZW50MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEA27Yp
+t0ggdbJfMK4zGbXFHj4uZimgyrIRTQFVNFfoOiH34kGbRgxLHVfdWfKVmGMskms3
+dJGT6EdfVQsaLlJU1IdCfZT1P5dzk4zb4qtFa+uzAf3odc0ofSHYKINNxJw4yC2c
+W1BSruZ9PypHzsYOWLz733gt9ZY3a4G//glgnOxQS+uIa5Ptsc5X+d2JKo7dS/3C
+nFkZRutt7+H4hGRRqK5izVP+L/xw0NGmNBtUaLZiFhIMeuyQwblOqCvtIeGLBAfZ
+J2ciHesaKNmXTH0U7mVP3Qhucp6ssmRUQeZk722cDcR4bwkTZ3L6cxtZBEj2JfYa
+bvXtZF2w7Z8qyVm5pM0FrWc6bO+1CLcKKtDiue//e+yOSM66GA07qArauyrXstlI
+yvG6QVbyXCxGWqYl2800JW0Poe+WE+nT+S/HBZeaT0lfWe4PZc+ZA9b/Bs6pd2GR
+Xrpa9t2UpEP2FYvP6cuwvaIGLkok1xrDZ9+yvMQltO1QUreVanJuP/3mxsaDAgMB
+AAGjUzBRMB0GA1UdDgQWBBTnCFotTe5GOBM9qjnMwGdS9lPAmzAfBgNVHSMEGDAW
+gBTnCFotTe5GOBM9qjnMwGdS9lPAmzAPBgNVHRMBAf8EBTADAQH/MA0GCSqGSIb3
+DQEBCwUAA4IBgQBvDnnoHC6Xw5dYvj7UJM3sCGivJO3LX1YcFmbnYiOgi1b6ZBbi
+e49+NqwLPHElhqLxh2xqENKGaBOR2OfJWpt3eWAYLXUrywozgji8+FRY+1Xq0XPU
+H/dhHEB/xnTq2n4rx6D58TzuV77hXVXr0HXVItg0JibfOMhCXXlrsiJVDLspsME1
+2pvf8QhPyb6fX0QSUx1+y7bLzk8k5iGv5ozCOn7C1R23nHdNFmaJ0TDxnLbbylsA
+BaJAnALw3cljjpyjGDEyRsz77Hr1XWCgz0iyj+tQ7k/+Jgo55eFoOLG+1L7Hai+D
+/9+IJfom54Q7jOZ9R+k0W7E4Ef29KDp0JeUpVCU6LVsgI3qljjgz2vctg3fjOYvI
+jxzl/S7d50icltNsWrvy4yXzFPCPEehk96+mTzIYvOYyLPwzvwrOIZMtzIYINqqp
+HsK9BCCPhyuV3iuFT3LQ5hWN6VWOJKPFcZhvF5TfJlwzRfypT+jRP7nLQ+4g4nLU
+mRweWt/BkLzIhLo=
+-----END CERTIFICATE-----
+CERT
+          mkdir -m 700 "$RUNNER_TEMP/s03-bundle"
+          cp "$ROOT/Cargo.toml" "$ROOT/Cargo.lock" "$RUNNER_TEMP/s03-bundle/"
+          for name in s03-original-red.log s03-cargo-update.log s03-cargo-metadata.log s03-patched-green.log s03-q03-storage.log s03-note-provider.log s03-fmt.log; do
+            if test -f "$RUNNER_TEMP/$name"; then
+              cp "$RUNNER_TEMP/$name" "$RUNNER_TEMP/s03-bundle/$name"
+            fi
+          done
+          tar -C "$RUNNER_TEMP/s03-bundle" -czf "$RUNNER_TEMP/s03-private.tar.gz" .
+          openssl cms -encrypt -binary -aes256 -outform DER -in "$RUNNER_TEMP/s03-private.tar.gz" -recip "$RUNNER_TEMP/s03-recipient.pem" -out "$RUNNER_TEMP/s03-lock.cms"
+          echo "S03_SQLCIPHER_ENCRYPTED_PRIVATE_RESULT=PASS"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: noerith-s03-private-patched-cargo-lock
+          path: ${{ runner.temp }}/s03-lock.cms
+          retention-days: 1
+          if-no-files-found: error
+      - name: Destroy original checkout and generated plaintext
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/noerith-private-source" "$RUNNER_TEMP/s03-bundle" "$RUNNER_TEMP/s03-private.tar.gz" "$RUNNER_TEMP/s03-"*.log "$RUNNER_TEMP/s03-recipient.pem"
