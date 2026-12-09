@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      TARGET_SHA: 0a0e2671d3cdb0dabf8fbc94c17817de192640f0
+      TARGET_SHA: f6de4c71fc579e4b9fa46123a92ad4db0d5278d6
       # RED is an expected *test assertion* failure, not a successful verifier.
       EXPECT_RED: "0"
       EXPECT_RUST_BRIDGE_RED: "0"
@@ -373,6 +373,39 @@ jobs:
             exit 1
           fi
           echo "OWNER_FIDO2_ORIGINAL_KERNEL_ACTION=PASS"
+
+          # New original S03 live CTAP2 assertion gate: the kernel boot and
+          # original monotonic deadline must be checked BOTH before and
+          # after potentially blocking real GetAssertion. This focused
+          # test is kernel-backed but does NOT claim owner/device consent.
+          set +e
+          (
+            cd "$ROOT"
+            timeout 240 cargo test --locked -p noerith-model-linux \
+              --features owner-fido2-native \
+              --lib owner_fido2_native::original_current_action_ctap_window_tests:: \
+              -- --nocapture
+          ) >"$BASE/owner-original-current-ctap-window.log" 2>&1
+          ctap_window_status=$?
+          set -e
+          if [ "$ctap_window_status" -ne 0 ] || \
+             ! grep -Fq 'test result: ok. 2 passed; 0 failed' \
+                "$BASE/owner-original-current-ctap-window.log"; then
+            echo "OWNER_FIDO2_ORIGINAL_CTAP_WINDOW=FAIL"
+            python3 - "$BASE/owner-original-current-ctap-window.log" <<'PY'
+          import pathlib,re,sys
+          data=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          codes=sorted(set(re.findall(r"error\[(E[0-9]{4})\]",data)))
+          print("OWNER_FIDO2_CTAP_WINDOW_FAILURE_CLASS="+(
+              "COMPILER" if codes else
+              "TEST_ASSERTION" if "test result: FAILED" in data else "OTHER"))
+          print("OWNER_FIDO2_CTAP_WINDOW_RUST_ERROR_CODE_COUNT="+str(len(codes)))
+          for code in codes[:5]:
+              print("OWNER_FIDO2_CTAP_WINDOW_RUST_ERROR_CODE="+code)
+          PY
+            exit 1
+          fi
+          echo "OWNER_FIDO2_ORIGINAL_CTAP_WINDOW=PASS"
           # Original fresh MakeCredential registration: REAL kernel entropy
           # and pseudonymous user handle, exact original RP and OS deadline,
           # bounded post-device recheck. The new test is not hardware
