@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
-      TARGET_SHA: bb37790f78af029a4819fc6eefa8be81e1c0ce66
+      TARGET_SHA: a20b87ff22c9f205e717b0f4318560980524aa01
       CARGO_TERM_COLOR: never
       RUSTUP_TOOLCHAIN: "1.98.1"
     steps:
@@ -78,6 +78,22 @@ jobs:
             exit 1
           fi
           echo "S03_STATE_SOURCE_PRIVATE_FORMAT=PASS"
+      - name: S03 Notes TTY requires no native model runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/noerith-private-source"
+          test "$(git -C "$ROOT" rev-parse HEAD)" = "$TARGET_SHA"
+          if ! (cd "$ROOT" && timeout 540 cargo test --locked -p noerith-model-linux --features owner-notes-state --test owner_notes_without_model) >"$RUNNER_TEMP/noerith-notes-no-model.log" 2>&1; then
+            echo "S03_NOTES_MODEL_INDEPENDENT=FAIL"
+            # The original private Rust diagnostics never leave this runner.
+            exit 1
+          fi
+          if ! grep -Fq '1 passed; 0 failed' "$RUNNER_TEMP/noerith-notes-no-model.log"; then
+            echo "S03_NOTES_MODEL_INDEPENDENT=ZERO_OR_WRONG_MATCH"
+            exit 1
+          fi
+          echo "S03_NOTES_MODEL_INDEPENDENT=PASS"
       - name: Actual original service-root SQLCipher and adverse native tests
         shell: bash
         run: |
@@ -110,4 +126,4 @@ jobs:
       - name: Do not retain original source on public runner
         if: always()
         shell: bash
-        run: rm -rf "$RUNNER_TEMP/noerith-private-source" "$RUNNER_TEMP/noerith-toolchain.log" "$RUNNER_TEMP/noerith-fmt.log" "$RUNNER_TEMP/noerith-fmt-repair.log" "$RUNNER_TEMP/noerith-s03-service-native.log" "$RUNNER_TEMP/s03-state-provision.log" "$RUNNER_TEMP/s03-state-installer.log"
+        run: rm -rf "$RUNNER_TEMP/noerith-private-source" "$RUNNER_TEMP/noerith-toolchain.log" "$RUNNER_TEMP/noerith-fmt.log" "$RUNNER_TEMP/noerith-fmt-repair.log" "$RUNNER_TEMP/noerith-s03-service-native.log" "$RUNNER_TEMP/s03-state-provision.log" "$RUNNER_TEMP/s03-state-installer.log" "$RUNNER_TEMP/noerith-notes-no-model.log"
