@@ -66,8 +66,8 @@ jobs:
           cd "$ROOT"
           if ! cargo fmt --all -- --check >"$RUNNER_TEMP/noerith-fmt.log" 2>&1; then
             echo "S03_STATE_SOURCE_PRIVATE_FORMAT=FAIL"
-            if rustfmt --edition 2024 crates/noerith-model-linux/src/owner_notes_service_state.rs crates/noerith-model-linux/src/lib.rs >"$RUNNER_TEMP/noerith-fmt-repair.log" 2>&1; then
-              for file in crates/noerith-model-linux/src/owner_notes_service_state.rs crates/noerith-model-linux/src/lib.rs; do
+            if rustfmt --edition 2024 crates/noerith-model-linux/src/lib.rs crates/noerith-model-linux/src/owner_session.rs crates/noerith-model-linux/src/owner_terminal.rs crates/noerith-model-linux/src/owner_note_save.rs crates/noerith-model-linux/src/owner_note_confirm.rs crates/noerith-model-linux/src/owner_note_catalog.rs crates/noerith-model-linux/src/owner_note_view.rs crates/noerith-model-linux/src/owner_note_search.rs crates/noerith-model-linux/src/owner_note_delete.rs crates/noerith-model-linux/src/owner_tty_control.rs crates/noerith-model-linux/tests/owner_notes_without_model.rs >"$RUNNER_TEMP/noerith-fmt-repair.log" 2>&1; then
+              for file in crates/noerith-model-linux/src/lib.rs crates/noerith-model-linux/src/owner_session.rs crates/noerith-model-linux/src/owner_terminal.rs crates/noerith-model-linux/src/owner_note_save.rs crates/noerith-model-linux/src/owner_note_confirm.rs crates/noerith-model-linux/src/owner_note_catalog.rs crates/noerith-model-linux/src/owner_note_view.rs crates/noerith-model-linux/src/owner_note_search.rs crates/noerith-model-linux/src/owner_note_delete.rs crates/noerith-model-linux/src/owner_tty_control.rs crates/noerith-model-linux/tests/owner_notes_without_model.rs; do
                 python3 "$GITHUB_WORKSPACE/scripts/noerith-format-recipe.py" --source-root "$ROOT" --file "$file" --expected-revision "$TARGET_SHA"
               done
             else
