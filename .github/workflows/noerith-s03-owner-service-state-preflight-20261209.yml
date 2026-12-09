@@ -123,7 +123,7 @@ jobs:
                   code="unclassified"
               primary=next((s for s in message.get("spans",[]) if s.get("is_primary")), {})
               path=primary.get("file_name","")
-              if not re.fullmatch(r'crates/noerith-model-linux/(?:src|tests)/[A-Za-z0-9_./-]+\\.rs',path):
+              if not re.fullmatch(r'crates/noerith-model-linux/(?:src|tests)/[A-Za-z0-9_./-]+\.rs',path):
                   path="redacted"
               line=primary.get("line_start",0)
               if not isinstance(line,int):
