@@ -135,7 +135,7 @@ jobs:
           HsK9BCCPhyuV3iuFT3LQ5hWN6VWOJKPFcZhvF5TfJlwzRfypT+jRP7nLQ+4g4nLU
           mRweWt/BkLzIhLo=
           -----END CERTIFICATE-----
-CERT
+          CERT
           mkdir -m 700 "$RUNNER_TEMP/s03-bundle"
           cp "$ROOT/Cargo.toml" "$ROOT/Cargo.lock" "$RUNNER_TEMP/s03-bundle/"
           for name in s03-original-red.log s03-cargo-update.log s03-cargo-metadata.log s03-patched-green.log s03-q03-storage.log s03-note-provider.log s03-fmt.log; do
