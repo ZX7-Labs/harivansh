@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
-      TARGET_SHA: 6c945c0468f2b4788b91f3ad5ff852741782fe48
+      TARGET_SHA: 228e9098a13f5eaa794a482f4d34273d7e2293a9
       CARGO_TERM_COLOR: never
       RUSTUP_TOOLCHAIN: "1.98.1"
     steps:
@@ -78,6 +78,23 @@ jobs:
             exit 1
           fi
           echo "S03_STATE_SOURCE_PRIVATE_FORMAT=PASS"
+      - name: Original default-feature all-targets build stays clean
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/noerith-private-source"
+          test "$(git -C "$ROOT" rev-parse HEAD)" = "$TARGET_SHA"
+          if ! (cd "$ROOT" && timeout 600 cargo check --locked -p noerith-model-linux --all-targets) >"$RUNNER_TEMP/s03-default-check.log" 2>&1; then
+            echo "S03_DEFAULT_ALL_TARGETS_BUILD=FAIL"
+            python3 - "$RUNNER_TEMP/s03-default-check.log" <<'PY'
+          import pathlib,re,sys
+          output=pathlib.Path(sys.argv[1]).read_text(errors='replace')
+          codes=sorted(set(re.findall(r'error\\[(E[0-9]{4})\\]',output)))
+          print('S03_DEFAULT_BUILD_ERROR_CODES='+','.join(codes[:8]))
+          PY
+            exit 1
+          fi
+          echo "S03_DEFAULT_ALL_TARGETS_BUILD=PASS"
       - name: S03 Notes TTY requires no native model runtime
         shell: bash
         run: |
@@ -89,7 +106,7 @@ jobs:
             # The original private Rust diagnostics never leave this runner.
             exit 1
           fi
-          if ! grep -Fq '4 passed; 0 failed' "$RUNNER_TEMP/noerith-notes-no-model.log"; then
+          if ! grep -Fq '4 passed; 0 failed' "$RUNNER_TEMP/noerith-notes-no-model.log" "$RUNNER_TEMP/s03-default-check.log"; then
             echo "S03_NOTES_MODEL_INDEPENDENT=ZERO_OR_WRONG_MATCH"
             exit 1
           fi
