@@ -1,0 +1,57 @@
+name: NOERITH original owner Notes service state exact private preflight
+on:
+  push:
+    branches: [build/noerith-q03-isolated-verification-20261018]
+    paths: [.github/workflows/noerith-s03-owner-service-state-preflight-20261209.yml]
+permissions:
+  contents: read
+jobs:
+  original-service-root:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    env:
+      TARGET_SHA: 90610f48608a6d9d1e167902467336b97ef99653
+      CARGO_TERM_COLOR: never
+      RUSTUP_TOOLCHAIN: "1.98.1"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Enforce existing public source-free custody
+        run: bash tests/test-noerith-relay-contract.sh
+      - name: Qualify safe source-copy formatter recipe
+        run: python3 scripts/noerith-format-recipe.py --self-test
+      - name: Read exact original PRIVATE checkout only in ephemeral runner
+        env:
+          PRIVATE_READ_TOKEN: ${{ secrets.PRIVATE_READ_TOKEN }}
+        run: bash scripts/checkout-noerith-private.sh
+      - name: Strict exact source formatter before native build
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/noerith-private-source"
+          test "$(git -C "$ROOT" rev-parse HEAD)" = "$TARGET_SHA"
+          test -z "$(git -C "$ROOT" status --porcelain)"
+          if ! rustup toolchain install 1.98.1 --profile minimal --component rustfmt --no-self-update >"$RUNNER_TEMP/noerith-toolchain.log" 2>&1; then
+            echo "S03_STATE_RUSTFMT_TOOLCHAIN=BLOCKED"
+            exit 1
+          fi
+          cd "$ROOT"
+          if ! cargo fmt --all -- --check >"$RUNNER_TEMP/noerith-fmt.log" 2>&1; then
+            echo "S03_STATE_SOURCE_PRIVATE_FORMAT=FAIL"
+            if rustfmt --edition 2024 crates/noerith-model-linux/src/owner_notes_service_state.rs crates/noerith-model-linux/src/lib.rs >"$RUNNER_TEMP/noerith-fmt-repair.log" 2>&1; then
+              for file in crates/noerith-model-linux/src/owner_notes_service_state.rs crates/noerith-model-linux/src/lib.rs; do
+                python3 "$GITHUB_WORKSPACE/scripts/noerith-format-recipe.py" --source-root "$ROOT" --file "$file" --expected-revision "$TARGET_SHA"
+              done
+            else
+              echo "S03_STATE_FORMAT_RECIPE=UNAVAILABLE"
+            fi
+            git restore --source=HEAD --worktree .
+            git diff --exit-code --quiet
+            exit 1
+          fi
+          echo "S03_STATE_SOURCE_PRIVATE_FORMAT=PASS"
+      - name: Do not retain original source on public runner
+        if: always()
+        shell: bash
+        run: rm -rf "$RUNNER_TEMP/noerith-private-source" "$RUNNER_TEMP/noerith-toolchain.log" "$RUNNER_TEMP/noerith-fmt.log" "$RUNNER_TEMP/noerith-fmt-repair.log"
