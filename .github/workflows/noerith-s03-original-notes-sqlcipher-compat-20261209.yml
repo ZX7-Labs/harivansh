@@ -1,0 +1,149 @@
+name: NOERITH original S03 SQLCipher actual legacy-note compatibility
+on:
+  push:
+    branches: [build/noerith-q03-isolated-verification-20261018]
+    paths: [.github/workflows/noerith-s03-original-notes-sqlcipher-compat-20261209.yml]
+permissions:
+  contents: read
+jobs:
+  original-encrypted-note-old-to-new:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      TARGET_SHA: 314576573cccd6c8b8ca21e9783de47be5dc3ad5
+      OLD_SHA: 9cfb7b0146f940a56e0109dabeb0b19fd60eb488
+      RUSTUP_TOOLCHAIN: "1.98.1"
+      CARGO_TERM_COLOR: never
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Source-free public custody gate
+        run: bash tests/test-noerith-relay-contract.sh
+      - name: Read-only exact current PRIVATE source checkout
+        env:
+          PRIVATE_READ_TOKEN: ${{ secrets.PRIVATE_READ_TOKEN }}
+        run: bash scripts/checkout-noerith-private.sh
+      - name: Pin current test source and prove exact Rustfmt before any native compile
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/noerith-private-source"
+          test "$(git -C "$ROOT" rev-parse HEAD)" = "$TARGET_SHA"
+          test -z "$(git -C "$ROOT" status --porcelain)"
+          umask 077
+          cp "$ROOT/crates/noerith-broker/tests/s03_sqlcipher_upgrade_compat.rs" "$RUNNER_TEMP/s03-original-notes-migration-test.rs"
+          if ! rustup toolchain install 1.98.1 --profile minimal --component rustfmt --no-self-update >"$RUNNER_TEMP/s03-compat-rustup.log" 2>&1; then
+            echo "S03_COMPAT_PINNED_RUST_TOOLCHAIN=BLOCKED"
+            exit 1
+          fi
+          if ! (cd "$ROOT" && cargo fmt --all -- --check) >"$RUNNER_TEMP/s03-compat-fmt.log" 2>&1; then
+            echo "S03_COMPAT_PINNED_RUSTFMT=FAIL"
+            exit 1
+          fi
+          echo "S03_COMPAT_PINNED_RUSTFMT=PASS"
+      - name: Read-only exact OLD original SQLCipher implementation
+        env:
+          PRIVATE_READ_TOKEN: ${{ secrets.PRIVATE_READ_TOKEN }}
+          TARGET_SHA: 9cfb7b0146f940a56e0109dabeb0b19fd60eb488
+        shell: bash
+        run: bash scripts/checkout-noerith-private.sh
+      - name: Write original genuine encrypted S03 note using OLD engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/noerith-private-source"
+          test "$(git -C "$ROOT" rev-parse HEAD)" = "$OLD_SHA"
+          cp "$RUNNER_TEMP/s03-original-notes-migration-test.rs" "$ROOT/crates/noerith-broker/tests/s03_sqlcipher_upgrade_compat.rs"
+          if ! (
+            cd "$ROOT"
+            NOERITH_S03_SQLCIPHER_UPGRADE_PHASE=seed NOERITH_S03_SQLCIPHER_UPGRADE_ROOT="$RUNNER_TEMP/s03-original-note-database" timeout 720 cargo test --locked -p noerith-broker --test s03_sqlcipher_upgrade_compat original_s03_encrypted_note_and_receipt_survive_native_sqlcipher_upgrade -- --exact
+          ) >"$RUNNER_TEMP/s03-compat-old-seed.log" 2>&1; then
+            echo "S03_COMPAT_ORIGINAL_NOTE_SEED=FAIL"
+            exit 1
+          fi
+          grep -Fq 'test result: ok. 1 passed; 0 failed' "$RUNNER_TEMP/s03-compat-old-seed.log"
+          test -s "$RUNNER_TEMP/s03-original-note-database/local-notes.db"
+          echo "S03_COMPAT_ORIGINAL_NOTE_SEED=PASS"
+      - name: Read-only exact NEW patched original private source
+        env:
+          PRIVATE_READ_TOKEN: ${{ secrets.PRIVATE_READ_TOKEN }}
+        run: bash scripts/checkout-noerith-private.sh
+      - name: Verify original encrypted S03 note and receipt under patched native SQLCipher
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/noerith-private-source"
+          test "$(git -C "$ROOT" rev-parse HEAD)" = "$TARGET_SHA"
+          test -z "$(git -C "$ROOT" status --porcelain)"
+          if ! (
+            cd "$ROOT"
+            NOERITH_S03_SQLCIPHER_UPGRADE_PHASE=verify NOERITH_S03_SQLCIPHER_UPGRADE_ROOT="$RUNNER_TEMP/s03-original-note-database" timeout 720 cargo test --locked -p noerith-broker --test s03_sqlcipher_upgrade_compat original_s03_encrypted_note_and_receipt_survive_native_sqlcipher_upgrade -- --exact
+          ) >"$RUNNER_TEMP/s03-compat-patched-verify.log" 2>&1; then
+            echo "S03_COMPAT_PATCHED_NOTE_AND_RECEIPT=FAIL"
+            exit 1
+          fi
+          grep -Fq 'test result: ok. 1 passed; 0 failed' "$RUNNER_TEMP/s03-compat-patched-verify.log"
+          echo "S03_COMPAT_PATCHED_NOTE_AND_RECEIPT=PASS"
+          if ! (cd "$ROOT" && timeout 720 cargo test --locked -p noerith-broker --test s03_sqlcipher_upgrade_compat -- --test-threads=1) >"$RUNNER_TEMP/s03-compat-local-test.log" 2>&1; then
+            echo "S03_COMPAT_REGULAR_LOCKED_WORKSPACE_TEST=FAIL"
+            exit 1
+          fi
+          echo "S03_COMPAT_REGULAR_LOCKED_WORKSPACE_TEST=PASS"
+          test -z "$(git -C "$ROOT" status --porcelain)"
+      - name: Encrypt private source-relative diagnostic records
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cat >"$RUNNER_TEMP/s03-compat-recipient.pem" <<'CERT'
+          -----BEGIN CERTIFICATE-----
+                    MIIEVzCCAr+gAwIBAgIUVBYDtKRAGWEg+6ZzqrG8EnY/kz0wDQYJKoZIhvcNAQEL
+                    BQAwOzE5MDcGA1UEAwwwTk9FUklUSC1sb2NhbC1zb3VyY2UtcHJpdmF0ZS1taWdy
+                    YXRpb24tcmVjaXBpZW50MB4XDTI2MTIwOTA0MDQyN1oXDTI2MTIxMDA0MDQyN1ow
+                    OzE5MDcGA1UEAwwwTk9FUklUSC1sb2NhbC1zb3VyY2UtcHJpdmF0ZS1taWdyYXRp
+                    b24tcmVjaXBpZW50MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEA27Yp
+                    t0ggdbJfMK4zGbXFHj4uZimgyrIRTQFVNFfoOiH34kGbRgxLHVfdWfKVmGMskms3
+                    dJGT6EdfVQsaLlJU1IdCfZT1P5dzk4zb4qtFa+uzAf3odc0ofSHYKINNxJw4yC2c
+                    W1BSruZ9PypHzsYOWLz733gt9ZY3a4G//glgnOxQS+uIa5Ptsc5X+d2JKo7dS/3C
+                    nFkZRutt7+H4hGRRqK5izVP+L/xw0NGmNBtUaLZiFhIMeuyQwblOqCvtIeGLBAfZ
+                    J2ciHesaKNmXTH0U7mVP3Qhucp6ssmRUQeZk722cDcR4bwkTZ3L6cxtZBEj2JfYa
+                    bvXtZF2w7Z8qyVm5pM0FrWc6bO+1CLcKKtDiue//e+yOSM66GA07qArauyrXstlI
+                    yvG6QVbyXCxGWqYl2800JW0Poe+WE+nT+S/HBZeaT0lfWe4PZc+ZA9b/Bs6pd2GR
+                    Xrpa9t2UpEP2FYvP6cuwvaIGLkok1xrDZ9+yvMQltO1QUreVanJuP/3mxsaDAgMB
+                    AAGjUzBRMB0GA1UdDgQWBBTnCFotTe5GOBM9qjnMwGdS9lPAmzAfBgNVHSMEGDAW
+                    gBTnCFotTe5GOBM9qjnMwGdS9lPAmzAPBgNVHRMBAf8EBTADAQH/MA0GCSqGSIb3
+                    DQEBCwUAA4IBgQBvDnnoHC6Xw5dYvj7UJM3sCGivJO3LX1YcFmbnYiOgi1b6ZBbi
+                    e49+NqwLPHElhqLxh2xqENKGaBOR2OfJWpt3eWAYLXUrywozgji8+FRY+1Xq0XPU
+                    H/dhHEB/xnTq2n4rx6D58TzuV77hXVXr0HXVItg0JibfOMhCXXlrsiJVDLspsME1
+                    2pvf8QhPyb6fX0QSUx1+y7bLzk8k5iGv5ozCOn7C1R23nHdNFmaJ0TDxnLbbylsA
+                    BaJAnALw3cljjpyjGDEyRsz77Hr1XWCgz0iyj+tQ7k/+Jgo55eFoOLG+1L7Hai+D
+                    /9+IJfom54Q7jOZ9R+k0W7E4Ef29KDp0JeUpVCU6LVsgI3qljjgz2vctg3fjOYvI
+                    jxzl/S7d50icltNsWrvy4yXzFPCPEehk96+mTzIYvOYyLPwzvwrOIZMtzIYINqqp
+                    HsK9BCCPhyuV3iuFT3LQ5hWN6VWOJKPFcZhvF5TfJlwzRfypT+jRP7nLQ+4g4nLU
+                    mRweWt/BkLzIhLo=
+                    -----END CERTIFICATE-----
+          CERT
+          mkdir -m 700 -p "$RUNNER_TEMP/s03-compat-logs"
+          for name in s03-compat-rustup.log s03-compat-fmt.log s03-compat-old-seed.log s03-compat-patched-verify.log s03-compat-local-test.log; do
+            if test -f "$RUNNER_TEMP/$name"; then
+              cp "$RUNNER_TEMP/$name" "$RUNNER_TEMP/s03-compat-logs/$name"
+            fi
+          done
+          tar -C "$RUNNER_TEMP/s03-compat-logs" -czf "$RUNNER_TEMP/s03-compat-private.tar.gz" .
+          openssl cms -encrypt -binary -aes256 -outform DER -in "$RUNNER_TEMP/s03-compat-private.tar.gz" -recip "$RUNNER_TEMP/s03-compat-recipient.pem" -out "$RUNNER_TEMP/s03-compat-private.cms"
+          echo "S03_COMPAT_PRIVATE_LOGS_ENCRYPTED=PASS"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: noerith-s03-ciphertext-migration-encrypted-diagnostics
+          path: ${{ runner.temp }}/s03-compat-private.cms
+          retention-days: 1
+          if-no-files-found: error
+      - name: Remove private source, actual synthetic encrypted note, test fixture and diagnostics
+        if: always()
+        shell: bash
+        run: |
+          rm -rf "$RUNNER_TEMP/noerith-private-source" "$RUNNER_TEMP/s03-original-note-database" "$RUNNER_TEMP/s03-original-notes-migration-test.rs" "$RUNNER_TEMP/s03-compat-"*.log "$RUNNER_TEMP/s03-compat-private.tar.gz" "$RUNNER_TEMP/s03-compat-logs" "$RUNNER_TEMP/s03-compat-recipient.pem"
