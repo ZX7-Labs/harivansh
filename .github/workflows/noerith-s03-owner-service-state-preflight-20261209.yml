@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
-      TARGET_SHA: 047c348c8f823703e2ae08d00bf99cd49d1a4828
+      TARGET_SHA: d22ff159ca6d3d5920218b12708f4518d2e7d7c1
       CARGO_TERM_COLOR: never
       RUSTUP_TOOLCHAIN: "1.98.1"
     steps:
@@ -73,7 +73,7 @@ jobs:
           PY
             exit 1
           fi
-          if ! grep -Fq 'test result: ok. 10 passed; 0 failed;' "$RUNNER_TEMP/noerith-s03-service-native.log"; then
+          if ! grep -Fq 'test result: ok. 13 passed; 0 failed;' "$RUNNER_TEMP/noerith-s03-service-native.log"; then
             echo "S03_STATE_REAL_NATIVE_TESTS=ZERO_OR_WRONG_MATCH"
             exit 1
           fi
