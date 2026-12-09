@@ -59,7 +59,7 @@ jobs:
           ROOT="$RUNNER_TEMP/noerith-private-source"
           test "$(git -C "$ROOT" rev-parse HEAD)" = "$TARGET_SHA"
           test -z "$(git -C "$ROOT" status --porcelain)"
-          if ! rustup toolchain install 1.98.1 --profile minimal --component rustfmt --no-self-update >"$RUNNER_TEMP/noerith-toolchain.log" 2>&1; then
+          if ! rustup toolchain install 1.98.1 --profile minimal --component rustfmt --component clippy --no-self-update >"$RUNNER_TEMP/noerith-toolchain.log" 2>&1; then
             echo "S03_STATE_RUSTFMT_TOOLCHAIN=BLOCKED"
             exit 1
           fi
