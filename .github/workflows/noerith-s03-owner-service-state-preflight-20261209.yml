@@ -94,14 +94,14 @@ jobs:
             exit 1
           fi
           echo "S03_NOTES_MODEL_INDEPENDENT=PASS"
-      - name: Actual original service-root SQLCipher and adverse native tests
+      - name: All genuine Notes-only native units including 13 service-state regressions
         shell: bash
         run: |
           set -euo pipefail
           ROOT="$RUNNER_TEMP/noerith-private-source"
           test "$(git -C "$ROOT" rev-parse HEAD)" = "$TARGET_SHA"
           cd "$ROOT"
-          if ! timeout 1200 cargo test --locked -p noerith-model-linux --lib --features owner-notes-state owner_notes_service_state::tests -- --test-threads=1 >"$RUNNER_TEMP/noerith-s03-service-native.log" 2>&1; then
+          if ! timeout 1200 cargo test --locked -p noerith-model-linux --lib --features owner-notes-state -- --test-threads=1 >"$RUNNER_TEMP/noerith-s03-service-native.log" 2>&1; then
             echo "S03_STATE_REAL_NATIVE_TESTS=FAIL"
             python3 - "$RUNNER_TEMP/noerith-s03-service-native.log" <<'PY'
           import pathlib,re,sys
@@ -116,10 +116,15 @@ jobs:
           PY
             exit 1
           fi
-          if ! grep -Fq 'test result: ok. 13 passed; 0 failed;' "$RUNNER_TEMP/noerith-s03-service-native.log"; then
-            echo "S03_STATE_REAL_NATIVE_TESTS=ZERO_OR_WRONG_MATCH"
-            exit 1
-          fi
+          python3 - "$RUNNER_TEMP/noerith-s03-service-native.log" <<'PY'
+          import pathlib,re,sys
+          log=pathlib.Path(sys.argv[1]).read_text(errors='replace')
+          outcomes=re.findall(r'(?m)^test result: ok\. (\d+) passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;',log)
+          if len(outcomes)!=1 or int(outcomes[0])<13:
+              print('S03_STATE_NATIVE_FULL_SCOPE=ZERO_OR_WRONG_MATCH')
+              raise SystemExit(1)
+          print('S03_STATE_NATIVE_FULL_SCOPE_COUNT='+outcomes[0])
+          PY
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
           test -z "$(git status --porcelain)"
           echo "S03_STATE_REAL_NATIVE_TESTS=PASS"
