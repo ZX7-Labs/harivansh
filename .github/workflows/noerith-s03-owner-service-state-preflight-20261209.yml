@@ -32,7 +32,7 @@ jobs:
           ROOT="$RUNNER_TEMP/noerith-private-source"
           test "$(git -C "$ROOT" rev-parse HEAD)" = "$TARGET_SHA"
           test -z "$(git -C "$ROOT" status --porcelain)"
-          if ! (cd "$ROOT" && sudo python3 -m unittest discover -s tests -p test_owner_service_provision.py -v) >"$RUNNER_TEMP/s03-state-provision.log" 2>&1; then
+          if ! (cd "$ROOT" && sudo python3 -B -m unittest discover -s tests -p test_owner_service_provision.py -v) >"$RUNNER_TEMP/s03-state-provision.log" 2>&1; then
             echo "S03_STATE_ACTUAL_SYSTEMD_PROVISION=FAIL"
             exit 1
           fi
@@ -41,7 +41,7 @@ jobs:
             exit 1
           fi
           echo "S03_STATE_ACTUAL_SYSTEMD_PROVISION=PASS"
-          if ! (cd "$ROOT" && sudo python3 -m unittest discover -s tests -p test_original_owner_state_install.py -v) >"$RUNNER_TEMP/s03-state-installer.log" 2>&1; then
+          if ! (cd "$ROOT" && sudo python3 -B -m unittest discover -s tests -p test_original_owner_state_install.py -v) >"$RUNNER_TEMP/s03-state-installer.log" 2>&1; then
             echo "S03_STATE_ACTUAL_SYSTEMD_INSTALLER=FAIL"
             exit 1
           fi
