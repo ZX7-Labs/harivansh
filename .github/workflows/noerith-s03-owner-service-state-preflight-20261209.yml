@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
-      TARGET_SHA: 1abd83c8ca02c0c773df486ca5c9150cd290daad
+      TARGET_SHA: bb37790f78af029a4819fc6eefa8be81e1c0ce66
       CARGO_TERM_COLOR: never
       RUSTUP_TOOLCHAIN: "1.98.1"
     steps:
@@ -25,6 +25,33 @@ jobs:
         env:
           PRIVATE_READ_TOKEN: ${{ secrets.PRIVATE_READ_TOKEN }}
         run: bash scripts/checkout-noerith-private.sh
+      - name: Actual systemd owner provisioning and adversarial installer gates
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/noerith-private-source"
+          test "$(git -C "$ROOT" rev-parse HEAD)" = "$TARGET_SHA"
+          test -z "$(git -C "$ROOT" status --porcelain)"
+          if ! (cd "$ROOT" && sudo python3 -m unittest discover -s tests -p test_owner_service_provision.py -v) >"$RUNNER_TEMP/s03-state-provision.log" 2>&1; then
+            echo "S03_STATE_ACTUAL_SYSTEMD_PROVISION=FAIL"
+            exit 1
+          fi
+          if ! grep -Fq 'Ran 3 tests' "$RUNNER_TEMP/s03-state-provision.log" || ! grep -Fq 'OK' "$RUNNER_TEMP/s03-state-provision.log"; then
+            echo "S03_STATE_ACTUAL_SYSTEMD_PROVISION=ZERO_OR_WRONG_MATCH"
+            exit 1
+          fi
+          echo "S03_STATE_ACTUAL_SYSTEMD_PROVISION=PASS"
+          if ! (cd "$ROOT" && sudo python3 -m unittest discover -s tests -p test_original_owner_state_install.py -v) >"$RUNNER_TEMP/s03-state-installer.log" 2>&1; then
+            echo "S03_STATE_ACTUAL_SYSTEMD_INSTALLER=FAIL"
+            exit 1
+          fi
+          if ! grep -Fq 'Ran 7 tests' "$RUNNER_TEMP/s03-state-installer.log" || ! grep -Fq 'OK' "$RUNNER_TEMP/s03-state-installer.log"; then
+            echo "S03_STATE_ACTUAL_SYSTEMD_INSTALLER=ZERO_OR_WRONG_MATCH"
+            exit 1
+          fi
+          echo "S03_STATE_ACTUAL_SYSTEMD_INSTALLER=PASS"
+          test "$(git -C "$ROOT" rev-parse HEAD)" = "$TARGET_SHA"
+          test -z "$(git -C "$ROOT" status --porcelain)"
       - name: Strict exact source formatter before native build
         shell: bash
         run: |
@@ -83,4 +110,4 @@ jobs:
       - name: Do not retain original source on public runner
         if: always()
         shell: bash
-        run: rm -rf "$RUNNER_TEMP/noerith-private-source" "$RUNNER_TEMP/noerith-toolchain.log" "$RUNNER_TEMP/noerith-fmt.log" "$RUNNER_TEMP/noerith-fmt-repair.log" "$RUNNER_TEMP/noerith-s03-service-native.log"
+        run: rm -rf "$RUNNER_TEMP/noerith-private-source" "$RUNNER_TEMP/noerith-toolchain.log" "$RUNNER_TEMP/noerith-fmt.log" "$RUNNER_TEMP/noerith-fmt-repair.log" "$RUNNER_TEMP/noerith-s03-service-native.log" "$RUNNER_TEMP/s03-state-provision.log" "$RUNNER_TEMP/s03-state-installer.log"
