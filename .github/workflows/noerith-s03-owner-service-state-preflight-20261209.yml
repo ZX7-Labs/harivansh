@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
-      TARGET_SHA: 40bd121fa33162e9af870b484fb37f2f601b6593
+      TARGET_SHA: 1abd83c8ca02c0c773df486ca5c9150cd290daad
       CARGO_TERM_COLOR: never
       RUSTUP_TOOLCHAIN: "1.98.1"
     steps:
@@ -63,11 +63,11 @@ jobs:
             python3 - "$RUNNER_TEMP/noerith-s03-service-native.log" <<'PY'
           import pathlib,re,sys
           s=pathlib.Path(sys.argv[1]).read_text(errors="replace")
-          codes=sorted(set(re.findall(r"error\\[(E[0-9]{4})\\]",s)))
+          codes=sorted(set(re.findall(r"error\[(E[0-9]{4})\]",s)))
           print("S03_STATE_RUST_ERROR_COUNT="+str(len(codes)))
           for code in codes[:8]:
               print("S03_STATE_RUST_ERROR_CODE="+code)
-          failures=re.findall(r"(?m)^test\\s+([^\\s]+)\\s+\\.\\.\\.\\s+FAILED\\s*$",s)
+          failures=re.findall(r"(?m)^test\s+([^\s]+)\s+\.\.\.\s+FAILED\s*$",s)
           print("S03_STATE_FAILED_TEST_COUNT="+str(len(failures)))
           print("S03_STATE_FAILURE_CLASS="+("COMPILER" if codes else "BEHAVIOR" if failures else "LINK_OR_ENV"))
           PY
