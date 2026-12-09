@@ -144,6 +144,25 @@ jobs:
               echo "SOURCE_PRIVATE_S03_NOTE_GENERIC_SUCCESS=RED_ASSERTION"
             else
               echo "SOURCE_PRIVATE_S03_NOTE_GENERIC_SUCCESS=COMPILER_OR_ENVIRONMENT_FAIL"
+              # Fixed-code-only diagnostics: NEVER print private Rust source,
+              # test names, compiler message text, paths or decrypted logs.
+              python3 - "$LOGDIR/s03-original-note-evidence-gate.log" <<'PY'
+import pathlib, re, sys
+raw = pathlib.Path(sys.argv[1]).read_text(errors="replace")
+codes = sorted(set(re.findall(r"\\bE[0-9]{4}\\b", raw)))
+print("SOURCE_PRIVATE_S03_GENERIC_COMPILER_CODE_COUNT=" + str(len(codes)))
+for code in codes[:8]:
+    print("SOURCE_PRIVATE_S03_GENERIC_RUST_ERROR_CODE=" + code)
+if "error: could not compile" in raw or codes:
+    category = "RUST_COMPILER"
+elif "failed to download" in raw or "failed to get" in raw:
+    category = "DEPENDENCY_FETCH"
+elif "Timed out" in raw or "timed out" in raw:
+    category = "TIMEOUT"
+else:
+    category = "UNCLASSIFIED"
+print("SOURCE_PRIVATE_S03_GENERIC_FAILURE_CLASS=" + category)
+PY
             fi
             exit 1
           fi
