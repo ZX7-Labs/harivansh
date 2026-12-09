@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 65
     env:
-      TARGET_SHA: d090578a257c13857643e3504b205dea34c2cb0d
+      TARGET_SHA: 4a8f2d8a9eaa9437ec1b8083e0d86099a3ebedec
       RUSTUP_TOOLCHAIN: "1.98.1"
       CARGO_TERM_COLOR: never
     steps:
@@ -43,6 +43,18 @@ jobs:
             exit 1
           fi
           echo "S03_ORIGINAL_PATCHED_SQLCIPHER_ASSERTION_RED=PASS"
+          # Retain real pre-upgrade encrypted SQLCipher files across the
+          # original v0.40 -> patched v0.42 toolchain boundary.
+          if ! (
+            cd "$ROOT"
+            NOERITH_SQLCIPHER_UPGRADE_PHASE=seed NOERITH_SQLCIPHER_UPGRADE_ROOT="$RUNNER_TEMP/s03-original-cipher" timeout 600 cargo test --locked -p noerith-storage --test q03_sqlcipher_upgrade_compat sqlcipher_patched_engine_reopens_original_encrypted_disk_state -- --exact
+          ) >"$RUNNER_TEMP/s03-legacy-seed.log" 2>&1; then
+            echo "S03_OLD_ORIGINAL_CIPHERTEXT_SEED=FAIL"
+            exit 1
+          fi
+          grep -Fq 'test result: ok. 1 passed; 0 failed' "$RUNNER_TEMP/s03-legacy-seed.log"
+          test -s "$RUNNER_TEMP/s03-original-cipher/protected.db"
+          echo "S03_OLD_ORIGINAL_CIPHERTEXT_SEED=PASS"
       - name: Regenerate full pinned Cargo.lock against patched SQLCipher source
         shell: bash
         run: |
@@ -66,7 +78,7 @@ jobs:
           pkgs={}
           for p in tomllib.loads(open(sys.argv[1],"rb").read().decode())["package"]:
               pkgs.setdefault(p["name"],set()).add(p["version"])
-          expected={"rusqlite":{"0.42.0"},"libsqlite3-sys":{"0.40.0"},"sqlcipher-src":{"420.0.0"}}
+          expected={"rusqlite":{"0.42.0"},"libsqlite3-sys":{"0.40.0"},"sqlcipher-src":{"420.0.0+sqlcipher-4.20.0-sqlite-3.54.1-libtomcrypt-1.18.2"}}
           assert all(pkgs.get(k)==v for k,v in expected.items()), "unqualified SQLCipher source"
           PY
           if ! (cd "$ROOT" && cargo metadata --locked --no-deps --format-version 1 >/dev/null) >"$RUNNER_TEMP/s03-cargo-metadata.log" 2>&1; then
@@ -85,6 +97,17 @@ jobs:
           fi
           grep -Fq 'test result: ok. 1 passed; 0 failed' "$RUNNER_TEMP/s03-patched-green.log"
           echo "S03_PATCHED_NATIVE_RUNTIME_GREEN=PASS"
+          # Re-open the exact original bytes written by the OLD SQLCipher
+          # runtime, with no intermediate dump/import or key substitution.
+          if ! (
+            cd "$ROOT"
+            NOERITH_SQLCIPHER_UPGRADE_PHASE=verify NOERITH_SQLCIPHER_UPGRADE_ROOT="$RUNNER_TEMP/s03-original-cipher" timeout 600 cargo test --locked -p noerith-storage --test q03_sqlcipher_upgrade_compat sqlcipher_patched_engine_reopens_original_encrypted_disk_state -- --exact
+          ) >"$RUNNER_TEMP/s03-legacy-verify.log" 2>&1; then
+            echo "S03_PATCHED_READS_OLD_SQLCIPHER_CIPHERTEXT=FAIL"
+            exit 1
+          fi
+          grep -Fq 'test result: ok. 1 passed; 0 failed' "$RUNNER_TEMP/s03-legacy-verify.log"
+          echo "S03_PATCHED_READS_OLD_SQLCIPHER_CIPHERTEXT=PASS"
           if ! (cd "$ROOT" && timeout 720 cargo test --locked -p noerith-storage --test q03_storage -- --test-threads=1) >"$RUNNER_TEMP/s03-q03-storage.log" 2>&1; then
             echo "S03_PATCHED_Q03_STORAGE_REGRESSIONS=FAIL"
             exit 1
@@ -138,7 +161,7 @@ jobs:
           CERT
           mkdir -m 700 "$RUNNER_TEMP/s03-bundle"
           cp "$ROOT/Cargo.toml" "$ROOT/Cargo.lock" "$RUNNER_TEMP/s03-bundle/"
-          for name in s03-original-red.log s03-cargo-update.log s03-cargo-metadata.log s03-patched-green.log s03-q03-storage.log s03-note-provider.log s03-fmt.log; do
+          for name in s03-original-red.log s03-legacy-seed.log s03-cargo-update.log s03-cargo-metadata.log s03-patched-green.log s03-legacy-verify.log s03-q03-storage.log s03-note-provider.log s03-fmt.log; do
             if test -f "$RUNNER_TEMP/$name"; then
               cp "$RUNNER_TEMP/$name" "$RUNNER_TEMP/s03-bundle/$name"
             fi
@@ -155,4 +178,4 @@ jobs:
           if-no-files-found: error
       - name: Destroy original checkout and generated plaintext
         if: always()
-        run: rm -rf "$RUNNER_TEMP/noerith-private-source" "$RUNNER_TEMP/s03-bundle" "$RUNNER_TEMP/s03-private.tar.gz" "$RUNNER_TEMP/s03-"*.log "$RUNNER_TEMP/s03-recipient.pem"
+        run: rm -rf "$RUNNER_TEMP/noerith-private-source" "$RUNNER_TEMP/s03-bundle" "$RUNNER_TEMP/s03-private.tar.gz" "$RUNNER_TEMP/s03-"*.log "$RUNNER_TEMP/s03-recipient.pem" "$RUNNER_TEMP/s03-original-cipher"
