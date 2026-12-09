@@ -37,7 +37,7 @@ jobs:
             exit 1
           fi
           set +e
-          (cd "$ROOT" && timeout 1200 cargo test --locked -p noerith-model-linux --lib --features owner-notes-state original_notes_service_does_not_admit_two_live_writers_or_lose_restart -- --exact) >"$RUNNER_TEMP/noerith-s03-service-native.log" 2>&1
+          (cd "$ROOT" && timeout 1200 cargo test --locked -p noerith-model-linux --lib --features owner-notes-state owner_notes_service_state::tests::original_notes_service_does_not_admit_two_live_writers_or_lose_restart -- --exact) >"$RUNNER_TEMP/noerith-s03-service-native.log" 2>&1
           status=$?
           set -e
           if [ "$status" -eq 0 ] || ! grep -Fq 'test result: FAILED. 0 passed; 1 failed;' "$RUNNER_TEMP/noerith-s03-service-native.log" || ! grep -Fq 'original_notes_service_does_not_admit_two_live_writers_or_lose_restart ... FAILED' "$RUNNER_TEMP/noerith-s03-service-native.log" || grep -Eq '^error\[E[0-9]{4}\]' "$RUNNER_TEMP/noerith-s03-service-native.log"; then
