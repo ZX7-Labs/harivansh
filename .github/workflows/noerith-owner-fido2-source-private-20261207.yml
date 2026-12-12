@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      TARGET_SHA: 7038e4471f6ac97d30ec20f94e0effc15da9b50c
+      TARGET_SHA: 10bbb984ddb0fe88674434cc578ee580e883034d
       # RED is an expected *test assertion* failure, not a successful verifier.
       EXPECT_RED: "0"
       EXPECT_RUST_BRIDGE_RED: "0"
@@ -891,6 +891,21 @@ jobs:
             exit 1
           fi
           echo "OWNER_TPM_RUST_INTEGRATION=PASS"
+          if ! (cd "$ROOT" && timeout 360 cargo test --locked -p noerith-model-linux \
+                --features owner-tpm-native --lib owner_registrar::tests:: -- --nocapture) \
+                >"$BASE/registrar-test.log" 2>&1 ||
+             ! grep -Fq 'test result: ok. 3 passed; 0 failed' "$BASE/registrar-test.log"; then
+            echo "OWNER_REGISTRAR_POLICY_TESTS=FAIL"
+            python3 - "$BASE/registrar-test.log" <<'PY'
+          import pathlib,re,sys
+          log=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          for code in sorted(set(re.findall(r"error\[(E\d{4})\]",log)))[:8]:
+              print("OWNER_REGISTRAR_RUST_ERROR_CODE="+code)
+          print("OWNER_REGISTRAR_FAILURE_CLASS="+("ASSERTION" if "test result: FAILED" in log else "COMPILER_OR_EXECUTOR"))
+          PY
+            exit 1
+          fi
+          echo "OWNER_REGISTRAR_POLICY_TESTS=PASS"
       - name: Delete ephemeral private source and build diagnostics
         if: always()
         shell: bash
