@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      TARGET_SHA: 4ddfb521facdfb4240daf1af9ccc000bed24825d
+      TARGET_SHA: 4c0dbd4d90ff0a6376b8153c61ac1cca67c5d4d8
       # RED is an expected *test assertion* failure, not a successful verifier.
       EXPECT_RED: "0"
       EXPECT_RUST_BRIDGE_RED: "0"
@@ -943,7 +943,7 @@ jobs:
           echo "OWNER_REGISTRAR_POLICY_TESTS=PASS"
           if ! (cd "$ROOT" && sudo -n /usr/bin/env PYTHONDONTWRITEBYTECODE=1 /usr/bin/python3 -m unittest discover -s tests \
                 -p test_original_owner_enrollment_install.py -v) >"$BASE/registrar-install.log" 2>&1 ||
-             ! grep -Fq 'Ran 9 tests' "$BASE/registrar-install.log" ||
+             ! grep -Fq 'Ran 10 tests' "$BASE/registrar-install.log" ||
              ! grep -Eq '^OK$' "$BASE/registrar-install.log"; then
             echo "OWNER_REGISTRAR_INSTALL_TESTS=FAIL"
             exit 1
@@ -978,6 +978,45 @@ jobs:
             exit 1
           fi
           echo "OWNER_APC_LINUX_EXCHANGE=PASS"
+          # Exact encrypted journal continuity and actual combined feature
+          # build. Hardware-counter values in these SQLCipher tests are
+          # fixture inputs, not an owner-device attestation.
+          if ! (cd "$ROOT" && timeout 600 cargo test --locked -p noerith-storage \
+                --lib original_owner_action_checkpoint_tests:: -- --nocapture) \
+                >"$BASE/owner-continuity-test.log" 2>&1 ||
+             ! grep -Fq 'test result: ok. 3 passed; 0 failed' "$BASE/owner-continuity-test.log"; then
+            echo "OWNER_ACTION_CONTINUITY_STORAGE=FAIL"
+            python3 - "$BASE/owner-continuity-test.log" <<'PY'
+          import pathlib,re,sys
+          log=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          for code in sorted(set(re.findall(r"error\[(E\d{4})\]",log)))[:8]:
+              print("OWNER_ACTION_CONTINUITY_RUST_ERROR_CODE="+code)
+          print("OWNER_ACTION_CONTINUITY_FAILURE_CLASS="+("ASSERTION" if "test result: FAILED" in log else "COMPILER_OR_EXECUTOR"))
+          PY
+            exit 1
+          fi
+          echo "OWNER_ACTION_CONTINUITY_STORAGE=PASS"
+          if ! (cd "$ROOT" && timeout 600 cargo clippy --locked -p noerith-model-linux \
+                --lib --features owner-tpm-native,owner-notes-state --message-format=json -- -D warnings) \
+                >"$BASE/owner-combined-clippy.log" 2>&1; then
+            echo "OWNER_ACTION_CONTINUITY_COMBINED=FAIL"
+            python3 - "$BASE/owner-combined-clippy.log" <<'PY'
+          import json,pathlib,re,sys
+          for line in pathlib.Path(sys.argv[1]).read_text(errors="replace").splitlines():
+              try:
+                  item=json.loads(line)
+              except ValueError:
+                  continue
+              message=item.get("message")
+              if not isinstance(message,dict) or message.get("level")!="error":
+                  continue
+              code=(message.get("code") or {}).get("code","")
+              if re.fullmatch(r"E\d{4}|clippy::[a-z_]{1,80}|dead_code|unused_imports|unused_variables|unused_mut",code):
+                  print("OWNER_ACTION_CONTINUITY_COMBINED_ERROR="+code)
+          PY
+            exit 1
+          fi
+          echo "OWNER_ACTION_CONTINUITY_COMBINED=PASS"
       - name: Delete ephemeral private source and build diagnostics
         if: always()
         shell: bash
