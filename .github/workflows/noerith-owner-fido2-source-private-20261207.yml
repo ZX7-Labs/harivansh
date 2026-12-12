@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      TARGET_SHA: 9ab0f31940d20475f59566c0b457bba1e1d2de71
+      TARGET_SHA: f5c9c37e83f553f6473faf734688f4d7f9f1aaa2
       # RED is an expected *test assertion* failure, not a successful verifier.
       EXPECT_RED: "0"
       EXPECT_RUST_BRIDGE_RED: "0"
@@ -906,6 +906,14 @@ jobs:
             exit 1
           fi
           echo "OWNER_REGISTRAR_POLICY_TESTS=PASS"
+          if ! (cd "$ROOT" && sudo -n /usr/bin/python3 -m unittest discover -s tests \
+                -p test_original_owner_enrollment_install.py -v) >"$BASE/registrar-install.log" 2>&1 ||
+             ! grep -Fq 'Ran 9 tests' "$BASE/registrar-install.log" ||
+             ! grep -Eq '^OK$' "$BASE/registrar-install.log"; then
+            echo "OWNER_REGISTRAR_INSTALL_TESTS=FAIL"
+            exit 1
+          fi
+          echo "OWNER_REGISTRAR_INSTALL_TESTS=PASS"
       - name: Delete ephemeral private source and build diagnostics
         if: always()
         shell: bash
