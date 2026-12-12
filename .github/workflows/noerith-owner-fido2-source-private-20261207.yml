@@ -771,6 +771,32 @@ jobs:
                 -DNOERITH_TPM_SOFTWARE_TESTS=ON -DCMAKE_BUILD_TYPE=Release >"$BASE/tpm-build.log" 2>&1 ||
              ! cmake --build "$BASE/tpm-build" -j2 >>"$BASE/tpm-build.log" 2>&1; then
             echo "OWNER_TPM_NATIVE_BUILD=FAIL"
+            python3 - "$BASE/tpm-build.log" <<'PY'
+          import pathlib,re,sys
+          log=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          patterns={
+            "PKG_CONFIG":r"required package was not found|Package .+ was not found|No package .+ found|not found in the pkg-config",
+            "OPENSSL":r"Could NOT find OpenSSL",
+            "CMAKE":r"CMake Error",
+            "HEADER":r"fatal error: .*No such file or directory",
+            "IMPLICIT_DECLARATION":r"implicit declaration of function",
+            "UNKNOWN_TYPE":r"unknown type name",
+            "UNDECLARED":r"undeclared",
+            "MISSING_MEMBER":r"has no member named",
+            "PEDANTIC":r"\[-Werror=pedantic\]",
+            "SIGN_COMPARE":r"\[-Werror=sign-compare\]",
+            "MISSING_INITIALIZER":r"\[-Werror=missing-field-initializers\]",
+            "INCOMPATIBLE_POINTER":r"incompatible pointer",
+            "LINK":r"undefined reference|cannot find -l",
+            "COMPILER":r"\berror:",
+          }
+          found=[name for name,p in patterns.items() if re.search(p,log,re.I)]
+          print("OWNER_TPM_NATIVE_FAILURE_CLASS="+(",".join(found) or "UNCLASSIFIED"))
+          for line in log.splitlines():
+              m=re.search(r"(owner_tpm_frontier\.c|frontier_swtpm\.c|CMakeLists\.txt):(\d+)(?::\d+)?[: ]",line)
+              if m and ("error:" in line or "CMakeLists.txt" in line):
+                  print("OWNER_TPM_NATIVE_FAILURE_LOCATION="+("TEST" if m[1]=="frontier_swtpm.c" else "CMAKE" if m[1]=="CMakeLists.txt" else "NATIVE")+":"+m[2])
+          PY
             exit 1
           fi
           if nm "$BASE/tpm-build/libnoerith_owner_tpm.a" | grep -q 'noerith_tpm_frontier_open_test_swtpm'; then
@@ -798,6 +824,14 @@ jobs:
             grep -Fq 'TPM_FRONTIER_SWTPM=PASS' "$BASE/tpm-test.log"
           ) || {
             echo "OWNER_TPM_COUNTER_SOFTWARE_INTEGRATION=FAIL"
+            if [ -f "$BASE/tpm-test.log" ]; then
+              python3 - "$BASE/tpm-test.log" <<'PY'
+          import pathlib,re,sys
+          log=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          for line in re.findall(r"^TPM_FRONTIER_TEST_FAILURE_LINE=(\d+)$",log,re.M):
+              print("OWNER_TPM_SOFTWARE_FAILURE_LINE="+line)
+          PY
+            fi
             exit 1
           }
           echo "OWNER_TPM_COUNTER_SOFTWARE_INTEGRATION=PASS"
