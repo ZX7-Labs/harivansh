@@ -710,11 +710,7 @@ jobs:
           # unit test or hardware-positive proof.
           if ! timeout 30 "$ROOT/target/debug/noerith-owner-device" \
                 --check-confirmation-status >"$BASE/live-confirmation-status.log" 2>&1 || \
-             ! grep -Eq '^Google certificate status fetched: [1-9][0-9]* denied serials      - name: Delete ephemeral private source and build diagnostics
-        if: always()
-        shell: bash
-        run: rm -rf "$RUNNER_TEMP/noerith-private-source" "$RUNNER_TEMP/noerith-ctap2-native"
- \
+             ! grep -Eq '^Google certificate status fetched: [1-9][0-9]* denied serials$' \
                 "$BASE/live-confirmation-status.log"; then
             echo "OWNER_CONFIRMATION_LIVE_STATUS=FAIL"
             python3 - "$BASE/live-confirmation-status.log" <<'PY'
