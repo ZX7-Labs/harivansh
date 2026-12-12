@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      TARGET_SHA: 2156e7140c0aeaebe4b92cbcf2c2bc493c542b95
+      TARGET_SHA: 6961d1b2d594ff3aff97cdbe77b949f2aee9618b
       # RED is an expected *test assertion* failure, not a successful verifier.
       EXPECT_RED: "0"
       EXPECT_RUST_BRIDGE_RED: "0"
@@ -755,7 +755,7 @@ jobs:
           tar -xzf "$BASE/tss.tar.gz" --strip-components=1 -C "$BASE/tss-src"
           if ! (cd "$BASE/tss-src" &&
             ./configure --prefix="$BASE/tss-install" --libdir="$BASE/tss-install/lib" \
-              --disable-fapi --disable-policy --disable-vendor --disable-unit --disable-integration \
+              --enable-shared --disable-static --disable-fapi --disable-policy --disable-vendor --disable-unit --disable-integration \
               --disable-tcti-mssim --disable-tcti-pcap --disable-tcti-libtpms \
               --disable-tcti-cmd --disable-tcti-spi-helper --disable-tcti-spi-ltt2go \
               --disable-tcti-spidev --disable-tcti-spi-ftdi --disable-tcti-i2c-helper \
@@ -765,9 +765,17 @@ jobs:
             exit 1
           fi
           echo "OWNER_TPM_UPSTREAM_BUILD=PASS"
+          for library in tss2-esys tss2-tcti-device tss2-tcti-swtpm; do
+            if [ ! -f "$BASE/tss-install/lib/lib$library.so" ]; then
+              echo "OWNER_TPM_PUBLIC_LINK_LIBRARY_MISSING=$library"
+              exit 1
+            fi
+          done
+          echo "OWNER_TPM_QUALIFIED_SHARED_INSTALL=PASS"
           export PKG_CONFIG_PATH="$BASE/tss-install/lib/pkgconfig:$PKG_CONFIG_PATH"
           export LD_LIBRARY_PATH="$BASE/tss-install/lib:$LD_LIBRARY_PATH"
           if ! cmake -S "$ROOT/native/noerith_owner_tpm" -B "$BASE/tpm-build" \
+                -DNOERITH_TPM_TSS_PREFIX="$BASE/tss-install" \
                 -DNOERITH_TPM_SOFTWARE_TESTS=ON -DCMAKE_BUILD_TYPE=Release >"$BASE/tpm-build.log" 2>&1 ||
              ! cmake --build "$BASE/tpm-build" -j2 >>"$BASE/tpm-build.log" 2>&1; then
             echo "OWNER_TPM_NATIVE_BUILD=FAIL"
