@@ -80,6 +80,21 @@ jobs:
                pkg-config cmake libssl-dev libcbor-dev libudev-dev zlib1g-dev python3-cryptography \
                >>"$BASE/dependencies.log" 2>&1; then
             echo "OWNER_FIDO2_PINNED_NATIVE_DEPS=BLOCKED"
+            python3 - "$BASE/dependencies.log" <<'PY'
+          import pathlib, re, sys
+          log=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          patterns={
+            "NETWORK_DNS":r"Temporary failure resolving|Could not resolve",
+            "NETWORK_HTTP":r"Failed to fetch|Connection timed out|Could not connect|[45]\d\d\s+(?:Not Found|Forbidden|Service Unavailable)",
+            "PACKAGE_UNAVAILABLE":r"Unable to locate package|has no installation candidate",
+            "PACKAGE_CONFLICT":r"unmet dependencies|held broken packages|Conflicts:",
+            "SIGNATURE":r"not signed|NO_PUBKEY|EXPKEYSIG",
+            "APT_LOCK":r"Could not get lock|Unable to acquire.*lock",
+            "DISK":r"No space left on device",
+          }
+          classes=[name for name,p in patterns.items() if re.search(p,log,re.I)]
+          print("OWNER_FIDO2_NATIVE_DEPS_FAILURE_CLASS="+(",".join(classes) or "UNCLASSIFIED"))
+          PY
             exit 1
           fi
           SOURCE_TAR="$BASE/libfido2-1.17.0.tar.gz"
