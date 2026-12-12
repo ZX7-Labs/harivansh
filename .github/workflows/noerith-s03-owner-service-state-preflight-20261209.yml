@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
-      TARGET_SHA: 67a6b35c98df90f4edd39706de2ee3f67fb5d817
+      TARGET_SHA: 108338e9787f32be812ecc528894703558d9fa2d
       CARGO_TERM_COLOR: never
       RUSTUP_TOOLCHAIN: "1.98.1"
     steps:
