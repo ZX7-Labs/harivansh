@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      TARGET_SHA: 5dd6daf0a58dc2269360ae39f70f759f00dd378f
+      TARGET_SHA: e1a207710cdebac9cfdb5b52bfddb1f948b75a94
       # RED is an expected *test assertion* failure, not a successful verifier.
       EXPECT_RED: "0"
       EXPECT_RUST_BRIDGE_RED: "0"
@@ -77,7 +77,7 @@ jobs:
           test -z "$(git -C "$ROOT" status --porcelain)"
           if ! sudo apt-get update -qq >"$BASE/dependencies.log" 2>&1 || \
              ! sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
-               pkg-config cmake libssl-dev libcbor-dev libudev-dev zlib1g-dev \
+               pkg-config cmake libssl-dev libcbor-dev libudev-dev zlib1g-dev python3-cryptography \
                >>"$BASE/dependencies.log" 2>&1; then
             echo "OWNER_FIDO2_PINNED_NATIVE_DEPS=BLOCKED"
             exit 1
@@ -127,6 +127,22 @@ jobs:
             exit 1
           fi
           echo "OWNER_FIDO2_SOURCE_NATIVE_COMPILE=PASS"
+          # Independent synthetic X.509 chain, strict KeyMint policy and
+          # exact attested leaf-key extraction. No source, certificates or
+          # failure details leave the ephemeral private log.
+          if ! cc -std=c11 -Wall -Wextra -Wpedantic -Werror \
+               -fPIC -shared -fstack-protector-strong \
+               "$ROOT/native/noerith_owner_fido2/owner_confirmation_attestation.c" \
+               -lcrypto -o "$BASE/confirmation-attestation.so" \
+               >"$BASE/confirmation-attestation.log" 2>&1 || \
+             ! /usr/bin/python3 "$ROOT/native/noerith_owner_fido2/tests/confirmation_attestation.py" \
+               "$BASE/confirmation-attestation.so" >>"$BASE/confirmation-attestation.log" 2>&1 || \
+             ! grep -Fxq 'CONFIRMATION_ATTESTATION_NATIVE_GREEN: positive + 23 denial cases; synthetic certs only' \
+               "$BASE/confirmation-attestation.log"; then
+            echo "OWNER_CONFIRMATION_ATTESTATION_NATIVE=FAIL"
+            exit 1
+          fi
+          echo "OWNER_CONFIRMATION_ATTESTATION_NATIVE=PASS"
           # Verify both real target programs exist; a green run with only
           # the cryptographic fixture would miss the live-device denial path.
           if ! ctest --test-dir "$BASE/owner-build" --show-only \
@@ -325,7 +341,7 @@ jobs:
           confirmation_status=$?
           set -e
           if [ "$confirmation_status" -ne 0 ] || \
-             ! grep -Fq 'test result: ok. 2 passed; 0 failed' "$BASE/protected-confirmation-rust.log"; then
+             ! grep -Fq 'test result: ok. 3 passed; 0 failed' "$BASE/protected-confirmation-rust.log"; then
             echo "OWNER_PROTECTED_CONFIRMATION_RUST=FAIL"
             python3 - "$BASE/protected-confirmation-rust.log" <<'PY'
           import pathlib,re,sys
