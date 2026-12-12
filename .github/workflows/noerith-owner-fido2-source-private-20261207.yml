@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      TARGET_SHA: 7e5d063974254c07f3d4e69cf52a558e0089ab1f
+      TARGET_SHA: 499a0190b5d010ff671320552f561dceef77481e
       # RED is an expected *test assertion* failure, not a successful verifier.
       EXPECT_RED: "0"
       EXPECT_RUST_BRIDGE_RED: "0"
@@ -839,7 +839,7 @@ jobs:
           PY
             exit 1
           fi
-          if nm "$BASE/tpm-build/libnoerith_owner_tpm.a" | grep -q 'noerith_tpm_frontier_open_test_swtpm'; then
+          if nm "$BASE/tpm-build/libnoerith_owner_tpm.a" | grep -Eq 'noerith_tpm_frontier_open(_epoch)?_test_swtpm'; then
             echo "OWNER_TPM_TEST_TRANSPORT_EXCLUSION=FAIL"
             exit 1
           fi
@@ -880,7 +880,7 @@ jobs:
           if ! (cd "$ROOT" && timeout 360 cargo test --locked -p noerith-model-linux \
                 --features owner-tpm-native --lib owner_tpm_frontier::tests:: -- --nocapture) \
                 >"$BASE/tpm-rust-test.log" 2>&1 ||
-             ! grep -Fq 'test result: ok. 2 passed; 0 failed' "$BASE/tpm-rust-test.log"; then
+             ! grep -Fq 'test result: ok. 3 passed; 0 failed' "$BASE/tpm-rust-test.log"; then
             echo "OWNER_TPM_RUST_INTEGRATION=FAIL"
             python3 - "$BASE/tpm-rust-test.log" <<'PY'
           import pathlib,re,sys
