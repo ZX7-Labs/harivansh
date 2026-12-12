@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      TARGET_SHA: 001638c8d5803d84fc1d44510db8ffbc53cf269b
+      TARGET_SHA: 4ddfb521facdfb4240daf1af9ccc000bed24825d
       # RED is an expected *test assertion* failure, not a successful verifier.
       EXPECT_RED: "0"
       EXPECT_RUST_BRIDGE_RED: "0"
@@ -966,7 +966,7 @@ jobs:
           if ! (cd "$ROOT" && timeout 360 cargo test --locked -p noerith-model-linux \
                 --features owner-tpm-native --lib owner_companion_exchange::tests:: -- --nocapture) \
                 >"$BASE/apc-exchange-test.log" 2>&1 ||
-             ! grep -Fq 'test result: ok. 2 passed; 0 failed' "$BASE/apc-exchange-test.log"; then
+             ! grep -Fq 'test result: ok. 4 passed; 0 failed' "$BASE/apc-exchange-test.log"; then
             echo "OWNER_APC_LINUX_EXCHANGE=FAIL"
             python3 - "$BASE/apc-exchange-test.log" <<'PY'
           import pathlib,re,sys
