@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      TARGET_SHA: f6de4c71fc579e4b9fa46123a92ad4db0d5278d6
+      TARGET_SHA: 5dd6daf0a58dc2269360ae39f70f759f00dd378f
       # RED is an expected *test assertion* failure, not a successful verifier.
       EXPECT_RED: "0"
       EXPECT_RUST_BRIDGE_RED: "0"
@@ -138,7 +138,8 @@ jobs:
              ! grep -Fq 'owner_fido2_pending_request' "$BASE/test-inventory.log" || \
              ! grep -Fq 'owner_fido2_attestation_chain' "$BASE/test-inventory.log" || \
              ! grep -Fq 'owner_fido2_mds_signature' "$BASE/test-inventory.log" || \
-             ! grep -Fq 'Total Tests: 7' "$BASE/test-inventory.log"; then
+             ! grep -Fq 'owner_protected_confirmation' "$BASE/test-inventory.log" || \
+             ! grep -Fq 'Total Tests: 8' "$BASE/test-inventory.log"; then
             echo "OWNER_FIDO2_EXACT_TEST_INVENTORY=FAIL"
             exit 1
           fi
@@ -151,7 +152,7 @@ jobs:
           if [ "$EXPECT_PENDING_ORIGINAL_REQUEST_RED" = "1" ]; then
             if [ "$status" -ne 0 ] && \
                grep -Fq 'OWNER_FIDO2_PENDING_ORIGINAL_CHALLENGE_POSITIVE=FAIL' "$BASE/owner-test.log" && \
-               grep -Fq '1 tests failed out of 7' "$BASE/owner-test.log"; then
+               grep -Fq '1 tests failed out of 8' "$BASE/owner-test.log"; then
               echo "OWNER_FIDO2_PENDING_ORIGINAL_REQUEST_RED=PASS"
             else
               echo "OWNER_FIDO2_PENDING_ORIGINAL_REQUEST_RED=FAIL"
@@ -179,7 +180,7 @@ jobs:
           allow=("owner_fido2_assertion","owner_fido2_hardware_denial",
                  "owner_fido2_pending_enrollment","owner_fido2_discovered_device",
                  "owner_fido2_pending_request","owner_fido2_attestation_chain",
-                 "owner_fido2_mds_signature")
+                 "owner_fido2_mds_signature","owner_protected_confirmation")
           failed=[]
           for name in allow:
               if re.search(r"Test #[0-9]+:\s*"+re.escape(name)+r"\s+.*\*\*\*Failed",raw):
@@ -311,6 +312,34 @@ jobs:
             exit 1
           fi
           echo "OWNER_FIDO2_MDS_POLICY_GREEN=PASS"
+          # New exact-message confirmation uses real native P-256 signature
+          # verification and independently derived Rust action-digest fixtures.
+          # Neither software fixture nor signature verification is owner consent.
+          set +e
+          (
+            cd "$ROOT"
+            timeout 240 cargo test --locked -p noerith-model-linux \
+              --features owner-fido2-native \
+              --lib owner_protected_confirmation::tests:: -- --nocapture
+          ) >"$BASE/protected-confirmation-rust.log" 2>&1
+          confirmation_status=$?
+          set -e
+          if [ "$confirmation_status" -ne 0 ] || \
+             ! grep -Fq 'test result: ok. 2 passed; 0 failed' "$BASE/protected-confirmation-rust.log"; then
+            echo "OWNER_PROTECTED_CONFIRMATION_RUST=FAIL"
+            python3 - "$BASE/protected-confirmation-rust.log" <<'PY'
+          import pathlib,re,sys
+          log=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          codes=sorted(set(re.findall(r"error\[(E[0-9]{4})\]",log)))
+          print("OWNER_PROTECTED_CONFIRMATION_FAILURE_CLASS="+(
+              "COMPILER" if codes else "TEST_ASSERTION" if
+              "test result: FAILED" in log else "OTHER"))
+          print("OWNER_PROTECTED_CONFIRMATION_RUST_CODE_COUNT="+str(len(codes)))
+          for code in codes[:5]: print("OWNER_PROTECTED_CONFIRMATION_RUST_CODE="+code)
+          PY
+            exit 1
+          fi
+          echo "OWNER_PROTECTED_CONFIRMATION_RUST=PASS"
           # Exact original credential + user-handle + complete x5c identity,
           # before any assertion can be requested from a CRL-checked witness.
           # These are public-byte adversarial software checks, never human UV.
