@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      TARGET_SHA: a4ca59513c4a2f399ce8c0b0c19b3073253bcfc1
+      TARGET_SHA: d77c62891e6c9ae806a0900d1a604fdabee04979
       # RED is an expected *test assertion* failure, not a successful verifier.
       EXPECT_RED: "0"
       EXPECT_RUST_BRIDGE_RED: "0"
@@ -356,6 +356,32 @@ jobs:
             exit 1
           fi
           echo "OWNER_PROTECTED_CONFIRMATION_RUST=PASS"
+          # Five production status parser/freshness/root tests. No
+          # synthetic status constructor exists in the release API.
+          set +e
+          (
+            cd "$ROOT"
+            timeout 240 cargo test --locked -p noerith-model-linux \
+              --features owner-fido2-native \
+              --lib owner_confirmation_status::tests:: -- --nocapture
+          ) >"$BASE/confirmation-status-tests.log" 2>&1
+          status_tests=$?
+          set -e
+          if [ "$status_tests" -ne 0 ] || \
+             ! grep -Fq 'test result: ok. 5 passed; 0 failed' "$BASE/confirmation-status-tests.log"; then
+            echo "OWNER_CONFIRMATION_STATUS_TESTS=FAIL"
+            python3 - "$BASE/confirmation-status-tests.log" <<'PY'
+          import pathlib,re,sys
+          log=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          codes=sorted(set(re.findall(r"error\[(E\d{4})\]",log)))
+          print("OWNER_CONFIRMATION_STATUS_FAILURE_CLASS="+(
+              "COMPILER" if codes else "TEST_ASSERTION" if
+              "test result: FAILED" in log else "OTHER"))
+          for code in codes[:5]: print("OWNER_CONFIRMATION_STATUS_RUST_CODE="+code)
+          PY
+            exit 1
+          fi
+          echo "OWNER_CONFIRMATION_STATUS_TESTS=PASS"
           # Exact original credential + user-handle + complete x5c identity,
           # before any assertion can be requested from a CRL-checked witness.
           # These are public-byte adversarial software checks, never human UV.
@@ -678,6 +704,28 @@ jobs:
           test "$(git -C "$ROOT" rev-parse HEAD)" = "$TARGET_SHA"
           test -z "$(git -C "$ROOT" status --porcelain)"
           echo "OWNER_FIDO2_EXACT_SOURCE_PRIVATE_CUSTODY=PASS"
+          # Public metadata acquisition is explicitly authorized here;
+          # no owner or action data or private source leaves the runner.
+          # This is a separate real external dependency acceptance, not a
+          # unit test or hardware-positive proof.
+          if ! timeout 30 "$ROOT/target/debug/noerith-owner-device" \
+                --check-confirmation-status >"$BASE/live-confirmation-status.log" 2>&1 || \
+             ! grep -Eq '^Google certificate status fetched: [1-9][0-9]* denied serials      - name: Delete ephemeral private source and build diagnostics
+        if: always()
+        shell: bash
+        run: rm -rf "$RUNNER_TEMP/noerith-private-source" "$RUNNER_TEMP/noerith-ctap2-native"
+ \
+                "$BASE/live-confirmation-status.log"; then
+            echo "OWNER_CONFIRMATION_LIVE_STATUS=FAIL"
+            python3 - "$BASE/live-confirmation-status.log" <<'PY'
+          import pathlib,re,sys
+          log=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          match=re.search(r"Google certificate status unavailable: (PlatformUnavailable|TransportUnavailable|InvalidResponse|StaleResponse);",log)
+          print("OWNER_CONFIRMATION_LIVE_FAILURE_CLASS="+(match[1] if match else "OTHER"))
+          PY
+            exit 1
+          fi
+          echo "OWNER_CONFIRMATION_LIVE_STATUS=PASS"
       - name: Delete ephemeral private source and build diagnostics
         if: always()
         shell: bash
