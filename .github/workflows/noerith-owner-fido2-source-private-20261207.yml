@@ -75,7 +75,7 @@ jobs:
           mkdir -p -m 700 "$LOGDIR"
           test "$(git -C "$ROOT" rev-parse HEAD)" = "$TARGET_SHA"
           test -z "$(git -C "$ROOT" status --porcelain)"
-          if ! rustup toolchain install 1.98.1 --profile minimal --component rustfmt \
+          if ! rustup toolchain install 1.98.1 --profile minimal --component rustfmt --component clippy \
                --no-self-update >"$LOGDIR/toolchain.log" 2>&1; then
             echo "OWNER_FIDO2_PINNED_FORMAT_TOOLCHAIN=BLOCKED"
             exit 1
@@ -271,7 +271,7 @@ jobs:
           fi
           # A *real* Rust→native FIDO2 bridge is now first-class in the
           # existing owner product, not two disconnected fixture programs.
-          if ! rustup toolchain install 1.98.1 --profile minimal --component rustfmt \
+          if ! rustup toolchain install 1.98.1 --profile minimal --component rustfmt --component clippy \
                  --no-self-update >"$BASE/rustup.log" 2>&1; then
             echo "OWNER_FIDO2_RUST_TOOLCHAIN=BLOCKED"
             exit 1
@@ -996,6 +996,11 @@ jobs:
             exit 1
           fi
           echo "OWNER_ACTION_CONTINUITY_STORAGE=PASS"
+          if ! cargo clippy --version >"$BASE/owner-clippy-version.log" 2>&1; then
+            echo "OWNER_ACTION_CONTINUITY_CLIPPY_EXECUTOR=BLOCKED"
+            exit 1
+          fi
+          echo "OWNER_ACTION_CONTINUITY_CLIPPY_EXECUTOR=PASS"
           if ! (cd "$ROOT" && timeout 600 cargo clippy --locked -p noerith-model-linux \
                 --lib --features owner-tpm-native,owner-notes-state --message-format=json -- -D warnings) \
                 >"$BASE/owner-combined-clippy.log" 2>&1; then
@@ -1017,6 +1022,21 @@ jobs:
             exit 1
           fi
           echo "OWNER_ACTION_CONTINUITY_COMBINED=PASS"
+          if ! (cd "$ROOT" && timeout 600 cargo test --locked -p noerith-model-linux \
+                --features owner-tpm-native,owner-notes-state --lib owner_notes_service_state::tests:: -- --nocapture) \
+                >"$BASE/owner-combined-test.log" 2>&1 ||
+             ! grep -Eq 'test result: ok\. [1-9][0-9]* passed; 0 failed; 0 ignored' "$BASE/owner-combined-test.log"; then
+            echo "OWNER_ACTION_CONTINUITY_COMBINED_TESTS=FAIL"
+            python3 - "$BASE/owner-combined-test.log" <<'PY'
+          import pathlib,re,sys
+          log=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          for code in sorted(set(re.findall(r"error\[(E\d{4})\]",log)))[:8]:
+              print("OWNER_ACTION_CONTINUITY_COMBINED_TEST_ERROR="+code)
+          print("OWNER_ACTION_CONTINUITY_COMBINED_TEST_CLASS="+("ASSERTION" if "test result: FAILED" in log else "COMPILER_OR_EXECUTOR"))
+          PY
+            exit 1
+          fi
+          echo "OWNER_ACTION_CONTINUITY_COMBINED_TESTS=PASS"
       - name: Delete ephemeral private source and build diagnostics
         if: always()
         shell: bash
