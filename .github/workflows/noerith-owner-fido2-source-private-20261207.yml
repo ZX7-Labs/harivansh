@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      TARGET_SHA: 47cc4303663bdb2e09243cf2d2e3afd9060a576f
+      TARGET_SHA: 565b338e9b7b8befa97f405ede810cd26eb65305
       # RED is an expected *test assertion* failure, not a successful verifier.
       EXPECT_RED: "0"
       EXPECT_RUST_BRIDGE_RED: "0"
@@ -722,6 +722,86 @@ jobs:
             exit 1
           fi
           echo "OWNER_CONFIRMATION_LIVE_STATUS=PASS"
+          # Compile the exact security-patched upstream; no system TSS fallback.
+          # The disposable emulator is linked ONLY to a distinct test executable.
+          if ! sudo apt-get install -y swtpm libjson-c-dev libcurl4-openssl-dev uuid-dev >"$BASE/tpm-deps.log" 2>&1; then
+            echo "OWNER_TPM_DEPENDENCIES=BLOCKED"
+            exit 1
+          fi
+          if ! curl -fLsS --max-time 120 \
+            https://github.com/tpm2-software/tpm2-tss/releases/download/4.2.1/tpm2-tss-4.2.1.tar.gz \
+            -o "$BASE/tss.tar.gz" >"$BASE/tpm-download.log" 2>&1 ||
+             ! printf '%s  %s\n' d4aadbc1610876385a370494bbfd7d994356f446dff60cd09eea5933befb1471 "$BASE/tss.tar.gz" | sha256sum -c - >"$BASE/tpm-sha.log" 2>&1; then
+            echo "OWNER_TPM_UPSTREAM_PIN=FAIL"
+            exit 1
+          fi
+          echo "OWNER_TPM_UPSTREAM_PIN=PASS"
+          mkdir -p "$BASE/tss-src"
+          tar -xzf "$BASE/tss.tar.gz" --strip-components=1 -C "$BASE/tss-src"
+          if ! (cd "$BASE/tss-src" &&
+            ./configure --prefix="$BASE/tss-install" --libdir="$BASE/tss-install/lib" \
+              --disable-fapi --disable-policy --disable-vendor --disable-unit --disable-integration \
+              --disable-tcti-mssim --disable-tcti-pcap --disable-tcti-libtpms \
+              --disable-tcti-cmd --disable-tcti-spi-helper --disable-tcti-spi-ltt2go \
+              --disable-tcti-spidev --disable-tcti-spi-ftdi --disable-tcti-i2c-helper \
+              --disable-tcti-i2c-ftdi --with-maxloglevel=none --with-crypto=ossl &&
+            make -j2 && make install) >"$BASE/tss-build.log" 2>&1; then
+            echo "OWNER_TPM_UPSTREAM_BUILD=FAIL"
+            exit 1
+          fi
+          echo "OWNER_TPM_UPSTREAM_BUILD=PASS"
+          export PKG_CONFIG_PATH="$BASE/tss-install/lib/pkgconfig:$PKG_CONFIG_PATH"
+          export LD_LIBRARY_PATH="$BASE/tss-install/lib:$LD_LIBRARY_PATH"
+          if ! cmake -S "$ROOT/native/noerith_owner_tpm" -B "$BASE/tpm-build" \
+                -DNOERITH_TPM_SOFTWARE_TESTS=ON -DCMAKE_BUILD_TYPE=Release >"$BASE/tpm-build.log" 2>&1 ||
+             ! cmake --build "$BASE/tpm-build" -j2 >>"$BASE/tpm-build.log" 2>&1; then
+            echo "OWNER_TPM_NATIVE_BUILD=FAIL"
+            exit 1
+          fi
+          if nm "$BASE/tpm-build/libnoerith_owner_tpm.a" | grep -q 'noerith_tpm_frontier_open_test_swtpm'; then
+            echo "OWNER_TPM_TEST_TRANSPORT_EXCLUSION=FAIL"
+            exit 1
+          fi
+          echo "OWNER_TPM_NATIVE_BUILD=PASS"
+          mkdir -p "$BASE/tpm-state"
+          (
+            set -e
+            swtpm socket --tpm2 --tpmstate dir="$BASE/tpm-state" \
+              --server type=unixio,path="$BASE/tpm.sock" \
+              --ctrl type=unixio,path="$BASE/tpm.sock.ctrl" \
+              --flags not-need-init,startup-clear >"$BASE/swtpm.log" 2>&1 &
+            emulator=$!
+            trap 'kill "$emulator" 2>/dev/null || true; wait "$emulator" 2>/dev/null || true' EXIT
+            for i in $(seq 1 100); do
+              if [ -S "$BASE/tpm.sock" ] && [ -S "$BASE/tpm.sock.ctrl" ]; then break; fi
+              kill -0 "$emulator" || exit 1
+              sleep 0.1
+            done
+            test -S "$BASE/tpm.sock" && test -S "$BASE/tpm.sock.ctrl"
+            timeout 90 "$BASE/tpm-build/owner_tpm_frontier_test" "path=$BASE/tpm.sock" \
+                >"$BASE/tpm-test.log" 2>&1
+            grep -Fq 'TPM_FRONTIER_SWTPM=PASS' "$BASE/tpm-test.log"
+          ) || {
+            echo "OWNER_TPM_COUNTER_SOFTWARE_INTEGRATION=FAIL"
+            exit 1
+          }
+          echo "OWNER_TPM_COUNTER_SOFTWARE_INTEGRATION=PASS"
+          export NOERITH_OWNER_TPM_NATIVE_LIBDIR="$BASE/tpm-build"
+          export NOERITH_OWNER_TPM_UPSTREAM_LIBDIR="$BASE/tss-install/lib"
+          if ! (cd "$ROOT" && timeout 360 cargo test --locked -p noerith-model-linux \
+                --features owner-tpm-native --lib owner_tpm_frontier::tests:: -- --nocapture) \
+                >"$BASE/tpm-rust-test.log" 2>&1 ||
+             ! grep -Fq 'test result: ok. 2 passed; 0 failed' "$BASE/tpm-rust-test.log"; then
+            echo "OWNER_TPM_RUST_INTEGRATION=FAIL"
+            python3 - "$BASE/tpm-rust-test.log" <<'PY'
+          import pathlib,re,sys
+          log=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          for code in sorted(set(re.findall(r"error\[(E\d{4})\]",log)))[:8]:
+              print("OWNER_TPM_RUST_ERROR_CODE="+code)
+          PY
+            exit 1
+          fi
+          echo "OWNER_TPM_RUST_INTEGRATION=PASS"
       - name: Delete ephemeral private source and build diagnostics
         if: always()
         shell: bash
