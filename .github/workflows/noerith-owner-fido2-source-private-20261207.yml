@@ -792,6 +792,18 @@ jobs:
           }
           found=[name for name,p in patterns.items() if re.search(p,log,re.I)]
           print("OWNER_TPM_NATIVE_FAILURE_CLASS="+(",".join(found) or "UNCLASSIFIED"))
+          # Only maintained public library identifiers; never private source,
+          # linker paths, object filenames, flags or unrestricted symbol names.
+          for name in sorted(set(re.findall(r"undefined reference to [\x60']((?:Esys_|Tss2_|Tss2_MU_|EVP_|OPENSSL_|CRYPTO_|SSL_|BN_|EC_|RSA_)[A-Za-z0-9_]{1,100})",log)))[:30]:
+              print("OWNER_TPM_PUBLIC_UNRESOLVED_SYMBOL="+name)
+          for name in sorted(set(re.findall(r"(?:cannot find -l|library not found for -l)(tss2-[A-Za-z0-9_-]+|crypto|ssl|dl|pthread)(?:\s|:|$)",log)))[:20]:
+              print("OWNER_TPM_PUBLIC_LINK_LIBRARY_MISSING="+name)
+          for name in sorted(set(re.findall(r"lib(tss2-[A-Za-z0-9_-]+|crypto|ssl)\.so(?:\.[0-9.]+)?",log)))[:20]:
+              print("OWNER_TPM_PUBLIC_LINK_LIBRARY_SEEN="+name)
+          if "DSO missing from command line" in log:
+              print("OWNER_TPM_PUBLIC_LINK_DSO_MISSING=YES")
+          if re.search(r"needed by .*not found",log):
+              print("OWNER_TPM_PUBLIC_LINK_TRANSITIVE_MISSING=YES")
           for line in log.splitlines():
               m=re.search(r"(owner_tpm_frontier\.c|frontier_swtpm\.c|CMakeLists\.txt):(\d+)(?::\d+)?[: ]",line)
               if m and ("error:" in line or "CMakeLists.txt" in line):
