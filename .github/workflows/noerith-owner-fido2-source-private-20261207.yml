@@ -906,7 +906,7 @@ jobs:
             exit 1
           fi
           echo "OWNER_REGISTRAR_POLICY_TESTS=PASS"
-          if ! (cd "$ROOT" && sudo -n /usr/bin/python3 -m unittest discover -s tests \
+          if ! (cd "$ROOT" && sudo -n /usr/bin/env PYTHONDONTWRITEBYTECODE=1 /usr/bin/python3 -m unittest discover -s tests \
                 -p test_original_owner_enrollment_install.py -v) >"$BASE/registrar-install.log" 2>&1 ||
              ! grep -Fq 'Ran 9 tests' "$BASE/registrar-install.log" ||
              ! grep -Eq '^OK$' "$BASE/registrar-install.log"; then
