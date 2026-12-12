@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      TARGET_SHA: 717333706060331418c65f16bf75e5ce3d1274aa
+      TARGET_SHA: c8a2b28ed843ca71afcf40b0f487a406c75c60a7
       # RED is an expected *test assertion* failure, not a successful verifier.
       EXPECT_RED: "0"
       EXPECT_RUST_BRIDGE_RED: "0"
@@ -1018,6 +1018,15 @@ jobs:
               code=(message.get("code") or {}).get("code","")
               if re.fullmatch(r"E\d{4}|clippy::[a-z_]{1,80}|dead_code|unused_imports|unused_variables|unused_mut",code):
                   print("OWNER_ACTION_CONTINUITY_COMBINED_ERROR="+code)
+                  # Source-free location metadata only, consistent with the
+                  # existing inherited full gate. Never print source or text.
+                  for span in message.get("spans", [])[:6]:
+                      if not span.get("is_primary"):
+                          continue
+                      name=span.get("file_name","")
+                      line=span.get("line_start")
+                      if re.fullmatch(r"crates/noerith-model-linux/src/owner_[a-z0-9_]+\.rs",name) and isinstance(line,int) and 1<=line<=100000:
+                          print("OWNER_ACTION_CONTINUITY_LINT_LOCATION="+code+"@"+name.rsplit("/",1)[-1]+":"+str(line))
           PY
             exit 1
           fi
