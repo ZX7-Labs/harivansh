@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
-      TARGET_SHA: 0c5f6e87939f7eb57abff30a0445f80c83feb87b
+      TARGET_SHA: 67a6b35c98df90f4edd39706de2ee3f67fb5d817
       CARGO_TERM_COLOR: never
       RUSTUP_TOOLCHAIN: "1.98.1"
     steps:
@@ -45,7 +45,7 @@ jobs:
             echo "S03_STATE_ACTUAL_SYSTEMD_INSTALLER=FAIL"
             exit 1
           fi
-          if ! grep -Fq 'Ran 7 tests' "$RUNNER_TEMP/s03-state-installer.log" || ! grep -Fq 'OK' "$RUNNER_TEMP/s03-state-installer.log"; then
+          if ! grep -Fq 'Ran 16 tests' "$RUNNER_TEMP/s03-state-installer.log" || ! grep -Fq 'OK' "$RUNNER_TEMP/s03-state-installer.log"; then
             echo "S03_STATE_ACTUAL_SYSTEMD_INSTALLER=ZERO_OR_WRONG_MATCH"
             exit 1
           fi
