@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      TARGET_SHA: 6961d1b2d594ff3aff97cdbe77b949f2aee9618b
+      TARGET_SHA: b50a391aea8a7aae05e531553e31a187d195f3a4
       # RED is an expected *test assertion* failure, not a successful verifier.
       EXPECT_RED: "0"
       EXPECT_RUST_BRIDGE_RED: "0"
@@ -428,6 +428,26 @@ jobs:
             exit 1
           fi
           echo "OWNER_FIDO2_ORIGINAL_PENDING_IDENTITY=PASS"
+          # Independent signed software fixture, exact canonical archive and
+          # native signature revalidation. This is not physical enrollment.
+          if ! (cd "$ROOT" && timeout 240 cargo test --locked -p noerith-model-linux \
+                --features owner-fido2-native --lib original_pending_archive_tests:: -- --nocapture) \
+                >"$BASE/pending-archive.log" 2>&1 ||
+             ! grep -Fq 'test result: ok. 3 passed; 0 failed' "$BASE/pending-archive.log"; then
+            echo "OWNER_FIDO2_ARCHIVE_REVALIDATION=FAIL"
+            python3 - "$BASE/pending-archive.log" <<'PY'
+          import pathlib,re,sys
+          log=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          codes=sorted(set(re.findall(r"error\[(E\d{4})\]",log)))
+          print("OWNER_FIDO2_ARCHIVE_FAILURE_CLASS="+("COMPILER" if codes else "ASSERTION" if "test result: FAILED" in log else "OTHER"))
+          for code in codes[:8]:
+              print("OWNER_FIDO2_ARCHIVE_RUST_ERROR_CODE="+code)
+          if "independently_signed_original_archive_roundtrips_exact_legacy_digest" in log and "test result: FAILED" in log:
+              print("OWNER_FIDO2_ARCHIVE_POSITIVE_OR_NEGATIVE_FAILURE=YES")
+          PY
+            exit 1
+          fi
+          echo "OWNER_FIDO2_ARCHIVE_REVALIDATION=PASS"
           # Actual Linux /proc-fstatfs boot UUID, CLOCK_BOOTTIME and
           # kernel CSPRNG issue the first real fresh FIDO2 action request.
           # This still never attests a human or issuer. Require ALL four
