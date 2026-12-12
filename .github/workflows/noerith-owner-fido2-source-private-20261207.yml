@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      TARGET_SHA: ddb9b0ec220346b3b1503feeaf10d3aeffe1ce8f
+      TARGET_SHA: 52a13d84703d91e730432876d9f220c03470e40f
       # RED is an expected *test assertion* failure, not a successful verifier.
       EXPECT_RED: "0"
       EXPECT_RUST_BRIDGE_RED: "0"
@@ -31,6 +31,41 @@ jobs:
           PRIVATE_READ_TOKEN: ${{ secrets.PRIVATE_READ_TOKEN }}
         shell: bash
         run: bash scripts/checkout-noerith-private.sh
+      - name: Build original owner protected-confirmation companion privately
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/noerith-private-source"
+          BASE="$RUNNER_TEMP/noerith-ctap2-native"
+          mkdir -p -m 700 "$BASE"
+          test "$(git -C "$ROOT" rev-parse HEAD)" = "$TARGET_SHA"
+          test -z "$(git -C "$ROOT" status --porcelain)"
+          if ! test -r "$ANDROID_HOME/platforms/android-35/android.jar" ||
+             ! test -x "$ANDROID_HOME/build-tools/35.0.0/aapt2"; then
+            echo "OWNER_APC_ANDROID_SDK=BLOCKED"
+            exit 1
+          fi
+          if ! timeout 180 "$ROOT/android/owner-confirmation/build.sh" "$ANDROID_HOME" "$BASE/apc-apk" >"$BASE/apc-build.log" 2>&1; then
+            echo "OWNER_APC_ANDROID_BUILD=FAIL"
+            python3 - "$BASE/apc-build.log" <<'PY'
+          import pathlib,re,sys
+          log=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          patterns={
+            "JAVAC":r"error: (?:cannot find symbol|package .* does not exist|method does not override|incompatible types|unreported exception)",
+            "JAVAC_WARNING":r"warnings found and -Werror",
+            "JVM_TEST":r"AssertionError|Exception in thread",
+            "SDK":r"not found|No such file",
+            "MANIFEST":r"AndroidManifest\.xml.*error|failed parsing",
+            "DEX":r"D8:|Compilation failed",
+            "AAPT":r"AAPT:|failed linking",
+          }
+          print("OWNER_APC_ANDROID_FAILURE_CLASS="+(",".join(k for k,v in patterns.items() if re.search(v,log,re.I)) or "UNCLASSIFIED"))
+          PY
+            exit 1
+          fi
+          grep -Fq 'APC_EXCHANGE_JAVA=PASS' "$BASE/apc-build.log"
+          grep -Fq 'APC_ANDROID_UNSIGNED_BUILD=PASS' "$BASE/apc-build.log"
+          echo "OWNER_APC_ANDROID_BUILD=PASS"
       - name: Exact private pinned-Rustfmt preflight before any native bootstrap
         shell: bash
         run: |
@@ -928,6 +963,21 @@ jobs:
             exit 1
           fi
           echo "OWNER_SERVICE_CREDENTIAL_TESTS=PASS"
+          if ! (cd "$ROOT" && timeout 360 cargo test --locked -p noerith-model-linux \
+                --features owner-tpm-native --lib owner_companion_exchange::tests:: -- --nocapture) \
+                >"$BASE/apc-exchange-test.log" 2>&1 ||
+             ! grep -Fq 'test result: ok. 2 passed; 0 failed' "$BASE/apc-exchange-test.log"; then
+            echo "OWNER_APC_LINUX_EXCHANGE=FAIL"
+            python3 - "$BASE/apc-exchange-test.log" <<'PY'
+          import pathlib,re,sys
+          log=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          for code in sorted(set(re.findall(r"error\[(E\d{4})\]",log)))[:8]:
+              print("OWNER_APC_LINUX_ERROR_CODE="+code)
+          print("OWNER_APC_LINUX_FAILURE_CLASS="+("ASSERTION" if "test result: FAILED" in log else "COMPILER_OR_EXECUTOR"))
+          PY
+            exit 1
+          fi
+          echo "OWNER_APC_LINUX_EXCHANGE=PASS"
       - name: Delete ephemeral private source and build diagnostics
         if: always()
         shell: bash
