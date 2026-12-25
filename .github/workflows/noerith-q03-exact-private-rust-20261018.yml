@@ -21,9 +21,31 @@ jobs:
       - name: Verify source-free formatter recipe contract
         run: python3 scripts/noerith-format-recipe.py --self-test
       - name: Read-only ephemeral exact private checkout
+        id: private_checkout
         env:
           PRIVATE_READ_TOKEN: ${{ secrets.PRIVATE_READ_TOKEN }}
         run: bash scripts/checkout-noerith-private.sh
+      - name: Classify checkout failure without printing Git output
+        if: failure() && steps.private_checkout.outcome == 'failure'
+        shell: bash
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/noerith-private-access.log"
+          if [[ ! -s "$log" ]]; then
+            echo CHECKOUT_NO_GIT_DIAGNOSTIC
+          elif grep -Eiq 'Authentication failed|invalid username or token|error: 401|could not read Username' "$log"; then
+            echo CHECKOUT_AUTHENTICATION_REJECTED
+          elif grep -Eiq 'error: 403|access .*denied|forbidden' "$log"; then
+            echo CHECKOUT_PERMISSION_DENIED
+          elif grep -Eiq 'repository .*not found|error: 404' "$log"; then
+            echo CHECKOUT_REPOSITORY_NOT_VISIBLE
+          elif grep -Eiq 'not our ref|unadvertised object|remote ref' "$log"; then
+            echo CHECKOUT_REVISION_UNAVAILABLE
+          elif grep -Eiq 'Could not resolve|timed out|TLS|SSL|error: 5[0-9][0-9]' "$log"; then
+            echo CHECKOUT_TRANSPORT_ERROR
+          else
+            echo CHECKOUT_UNCLASSIFIED
+          fi
       - name: Execute exact candidate gates with private diagnostics
         shell: bash
         run: |
@@ -1239,7 +1261,8 @@ jobs:
           printf '%s\n' "$status" >"$LOGDIR/exit-status.txt"
           test "$status" -eq 0
       - name: Encrypt diagnostics without releasing private logs
-        if: always()
+        id: encrypted_logs
+        if: always() && steps.private_checkout.outcome == 'success'
         shell: bash
         run: |
           set -euo pipefail
@@ -1250,7 +1273,7 @@ jobs:
           test -s "$RUNNER_TEMP/consolidation-diagnostics.cms"
           echo "PRIVATE_DIAGNOSTICS_CIPHERTEXT=READY"
       - name: Export ciphertext only
-        if: always()
+        if: always() && steps.encrypted_logs.outcome == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: noerith-consolidation-encrypted-diagnostics
@@ -1259,4 +1282,4 @@ jobs:
           retention-days: 1
       - name: Remove ephemeral private checkout and plaintext
         if: always()
-        run: rm -rf "$RUNNER_TEMP/noerith-private-source" "$RUNNER_TEMP/noerith-consolidation-logs" "$RUNNER_TEMP/consolidation-diagnostics.tar"
+        run: rm -rf "$RUNNER_TEMP/noerith-private-access.log" "$RUNNER_TEMP/noerith-private-source" "$RUNNER_TEMP/noerith-consolidation-logs" "$RUNNER_TEMP/consolidation-diagnostics.tar"
