@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
-      TARGET_SHA: 478c97d9812760310001fcdcd657ab07fe628d41
+      TARGET_SHA: 4e28f21f7a11e9085cdac49aa37b0de7eb1a9c12
       CARGO_TERM_COLOR: never
       RUSTUP_TOOLCHAIN: "1.98.1"
     steps:
@@ -89,6 +89,15 @@ jobs:
           if ! timeout 600 cargo test --locked -p noerith-core --test core_behaviour -- --test-threads=1 >"$log" 2>&1; then
             if grep -Fq 'test result: FAILED' "$log"; then
               echo CORE_BEHAVIOR=ASSERTION_FAILURE
+              python3 - "$log" <<'PY'
+          import pathlib, re, sys
+          data = pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          for idx, section in enumerate(data.split(" panicked at ")[1:]):
+              section = section.split("\n\n")[0]
+              categories = ("ModelUnavailable", "Storage(", "Denied(", "Invalid(", "Io(", "assertion", "Timeout", "ConnectionReset")
+              label = next((i for i, s in enumerate(categories) if s in section), len(categories))
+              print(f"CORE_FAILURE_{idx}_CLASS={label}")
+          PY
               grep -E '^test result: FAILED\. [0-9]+ passed; [0-9]+ failed;' "$log" | cut -d';' -f1,2 | grep -Ex 'test result: FAILED\. [0-9]+ passed; [0-9]+ failed'
             else
               echo CORE_BEHAVIOR=BUILD_OR_EXECUTOR_FAILURE
