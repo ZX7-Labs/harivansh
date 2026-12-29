@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
-      TARGET_SHA: 4164961eef652d9a9c14ff08e28d12eb8f4dcf53
+      TARGET_SHA: d9755936ac1168b09a08ad6df88d195b829d3ead
       CARGO_TERM_COLOR: never
       RUSTUP_TOOLCHAIN: "1.98.1"
     steps:
@@ -78,6 +78,26 @@ jobs:
             exit 1
           fi
           echo "S03_STATE_SOURCE_PRIVATE_FORMAT=PASS"
+      - name: Verify local core behavior on the exact private checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/noerith-private-source"
+          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          test -z "$(git status --porcelain)"
+          log="$RUNNER_TEMP/noerith-core-private.log"
+          if ! timeout 600 cargo test --locked -p noerith-core --test core_behaviour -- --test-threads=1 >"$log" 2>&1; then
+            if grep -Fq 'test result: FAILED' "$log"; then
+              echo CORE_BEHAVIOR=ASSERTION_FAILURE
+              grep -E '^test result: FAILED\. [0-9]+ passed; [0-9]+ failed;' "$log" | cut -d';' -f1,2 | grep -Ex 'test result: FAILED\. [0-9]+ passed; [0-9]+ failed'
+            else
+              echo CORE_BEHAVIOR=BUILD_OR_EXECUTOR_FAILURE
+            fi
+            exit 1
+          fi
+          grep -Eq '^test result: ok\. ([7-9]|[1-9][0-9]+) passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;' "$log"
+          test -z "$(git status --porcelain)"
+          echo CORE_BEHAVIOR=PASS
       - name: Original default-feature all-targets build stays clean
         shell: bash
         run: |
@@ -194,4 +214,4 @@ jobs:
       - name: Do not retain original source on public runner
         if: always()
         shell: bash
-        run: rm -rf "$RUNNER_TEMP/noerith-private-source" "$RUNNER_TEMP/noerith-toolchain.log" "$RUNNER_TEMP/noerith-fmt.log" "$RUNNER_TEMP/noerith-fmt-repair.log" "$RUNNER_TEMP/noerith-s03-service-native.log" "$RUNNER_TEMP/s03-state-provision.log" "$RUNNER_TEMP/s03-state-installer.log" "$RUNNER_TEMP/noerith-notes-no-model.log" "$RUNNER_TEMP/s03-default-check.log" "$RUNNER_TEMP/s03-feature-clippy.log"
+        run: rm -rf "$RUNNER_TEMP/noerith-core-private.log" "$RUNNER_TEMP/noerith-private-source" "$RUNNER_TEMP/noerith-toolchain.log" "$RUNNER_TEMP/noerith-fmt.log" "$RUNNER_TEMP/noerith-fmt-repair.log" "$RUNNER_TEMP/noerith-s03-service-native.log" "$RUNNER_TEMP/s03-state-provision.log" "$RUNNER_TEMP/s03-state-installer.log" "$RUNNER_TEMP/noerith-notes-no-model.log" "$RUNNER_TEMP/s03-default-check.log" "$RUNNER_TEMP/s03-feature-clippy.log"
