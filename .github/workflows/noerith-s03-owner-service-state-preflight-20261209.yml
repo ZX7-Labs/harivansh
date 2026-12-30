@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
-      TARGET_SHA: ca0a3900978f15ee7db5374b939053e36d8812d2
+      TARGET_SHA: 397ed13cda19232b1a556e63f157c4f9206cef6a
       CARGO_TERM_COLOR: never
       RUSTUP_TOOLCHAIN: "1.98.1"
     steps:
@@ -86,7 +86,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
           test -z "$(git status --porcelain)"
           log="$RUNNER_TEMP/noerith-core-private.log"
-          if ! timeout 600 cargo test --locked -p noerith-core --test core_behaviour -- --test-threads=1 >"$log" 2>&1; then
+          if ! timeout 600 cargo test --locked -p noerith-core --test core_behaviour --test core_linux_journey -- --test-threads=1 >"$log" 2>&1; then
             if grep -Fq 'test result: FAILED' "$log"; then
               echo CORE_BEHAVIOR=ASSERTION_FAILURE
               python3 - "$log" <<'PY'
@@ -106,6 +106,7 @@ jobs:
           fi
           grep -Eq '^test result: ok\. (1[1-9]|[2-9][0-9]|[1-9][0-9]{2,}) passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;' "$log"
           test -z "$(git status --porcelain)"
+          grep -Fq "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;" "$log"
           echo CORE_BEHAVIOR=PASS
       - name: Original default-feature all-targets build stays clean
         shell: bash
