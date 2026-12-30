@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      TARGET_SHA: 77b2f8b8a35f49d1adeee3a3a613bdac937e7e42
+      TARGET_SHA: 1e7d8d28bf0c44081b6a3c0a95ebb07fe36cd3b1
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -806,6 +806,7 @@ jobs:
           # One identical full-workspace lint gate, moved before expensive
           # pinned native model compilation. Fail immediately on lint errors;
           # sanitized Clippy code/path/line is already emitted below.
+          check core-serial cargo test --locked -p noerith-core -- --test-threads=1
           check workspace-clippy cargo clippy --locked --workspace --all-targets --message-format=json -- -D warnings
           # Only lint codes and source-location coordinates may leave private
           # checkout. Never print diagnostic text, code snippets, or raw logs.
